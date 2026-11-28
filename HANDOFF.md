@@ -6,8 +6,22 @@ Last updated: 28 Nov 2026. Read this before changing anything.
 
 - Live at https://natsongkiri2-wq.github.io/ewenesu-carwash/ (GitHub Pages, deploys from `main`).
 - Owner: Frank (GitHub `natsongkiri2-wq`). Used daily on a phone at the wash bay, offline.
-- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v12`.
+- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v13`.
 - Everything below is deployed. Nothing is half-built.
+
+### Added on 28 Nov 2026, third push (audit medium items)
+
+| Change | Entry points in `index.html` / `sw.js` |
+|---|---|
+| Auto bonus follows the car count: adding, editing, deleting or undoing a sale moves the bonus of everyone present whose bonus is still at the automatic figure (hand-typed bonuses are left alone; paid weeks skipped). Logged. | `autoBonusSnapshot`, `syncAutoBonus` (called in `handleSave`, `deleteEntry` + undo) |
+| Owner PIN (optional, off until Frank sets it on Reports → Owner PIN). When set, reopening a paid week, removing an attendant and importing data need it instead of the app PIN. Setting it needs the app PIN; changing needs the current Owner PIN; forgotten → reset with the app's recovery code. 5 wrong → 30 s wait. Key `ewenesu_owner_pin` = `{salt, hash}` (in backups). | `ownerGate`, `askPin`, `setupOwnerPin`, `resetOwnerPinWithRecovery`, `verifyOwnerPin`; login IIFE now also exports `lkHash`, `lkRandSalt`, `lkVerifyRecovery` |
+| Editing a salary only changes the person's default when it's their most recent day. | `hasLaterAttendance`, `updateAttPay` |
+| Quick-add expense with no amount on file asks for the amount instead of saving VT 0. | `toggleQuickExpense` |
+| Excel keeps plates like 02408 as text (plain numbers stay numbers). | `buildAndDownload` |
+| Activity log keeps 8,000 lines (was 3,000) and can be downloaded as CSV. | `ACTIVITY_LOG_MAX`, `downloadActivityLogCSV` |
+| Green "New version ready — tap to update" bar after a deploy; update check whenever the app comes back on screen. SW: app page network-first with a 3 s limit (then the saved copy); CDN files cached one by one so one failure can't block an update. | SW registration block; `sw.js` |
+
+**Rule:** any new code that adds, edits or deletes sales must take `autoBonusSnapshot(date…)` before and call `syncAutoBonus(snap)` after. Any new owner-only action goes through `ownerGate(action)`.
 
 ### Added on 28 Nov 2026, second push (audit high-priority items)
 
@@ -72,6 +86,7 @@ All app data uses the `ewenesu_` prefix, which is what Export/Import Full Backup
 - Paid weeks: `ewenesu_paid_weeks` (`[{id, from, to, lockedAt, commissionRate, totals}]`), `ewenesu_paid_week_log` (`[{from, to, lockedAt, unlockedAt, reason}]`)
 - Activity log: `ewenesu_activity_log` (`[{t, cat, text, k?, from?}]`, capped at 3,000)
 - Settings: `ewenesu_commission_rate_percent` (current rate), `ewenesu_commission_rate_history`, `ewenesu_layout_mode`, `ewenesu_sun_mode`, backup reminder timestamps
+- Owner PIN: `ewenesu_owner_pin` (`{salt, hash}`)
 - Login (not in backups): `lk_auth`, `lk_auth_fail`
 
 ## Business rules
@@ -102,7 +117,7 @@ All app data uses the `ewenesu_` prefix, which is what Export/Import Full Backup
 ## Known gotchas
 
 1. **Timezone** — never use `toISOString()` for dates. Use `todayStr()` / `toLocalDateStr()`. Vanuatu is UTC+11, so UTC dates put morning entries on the previous day.
-2. **Service worker** — forgetting to bump `CACHE_NAME` leaves phones on the old version. After a deploy the app must be closed and reopened, sometimes twice.
+2. **Service worker** — forgetting to bump `CACHE_NAME` leaves phones on the old version. Since v13 a green "tap to update" bar appears after a deploy; closing and reopening still works too.
 3. **Declaration order** — see "How the code is laid out".
 4. **Names in `onclick`** — attendant and category names are injected into inline handlers through `escapeAttr`. Keep using it.
 
@@ -121,7 +136,7 @@ All app data uses the `ewenesu_` prefix, which is what Export/Import Full Backup
 4. Boot the page in jsdom and confirm no errors.
 5. Run a test written for the feature, plus checks that existing features still work.
 6. Bump `CACHE_NAME` in `sw.js`.
-7. Commit, push to `main`, tell Frank to close and reopen the app.
+7. Commit, push to `main`, tell Frank to tap the green update bar (or close and reopen the app).
 
 The jsdom test scripts are not stored in this repo; they are rewritten per session.
 
@@ -129,5 +144,6 @@ The jsdom test scripts are not stored in this repo; they are rewritten per sessi
 
 - Phone confirmation of the 13 Nov features (see top).
 - Phone confirmation of the 28 Nov changes.
-- Remaining audit items (medium/low in the audit doc): stale auto bonus, activity log capped at 3,000 lines, Excel drops plate leading zeros, network-first SW without timeout, shared PIN for paid-week unlock, editing an old day's salary changes the default, quick-add VT 0 expense.
-- Optional, only if Frank asks: separate owner PIN for week unlock and unhide; CSV export of the activity log; lock indicator on entry cards.
+- All audit "must fix", high and medium items are done. Low items left: one-expense-per-category-per-day rule, 4-digit app PIN strength, PDF assumes weekends closed, manifest icon purpose, old zip in repo.
+- Bigger options from the audit, not started: cloud backup/sync (Supabase), attendant per car, end-of-day cash-up, Share backup button, CSV/multi-month P&L.
+- Optional, only if Frank asks: lock indicator on entry cards.

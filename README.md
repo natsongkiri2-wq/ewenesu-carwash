@@ -16,6 +16,10 @@ Live app: https://natsongkiri2-wq.github.io/ewenesu-carwash/
 
 In Reports → Check a Week, **This Week All Paid** locks every sales entry, attendance/pay record and expense in the From–To dates. **Edit Week (special access)** reopens a locked week; it needs the app PIN and a written reason, which is kept on record.
 
+### Owner PIN
+
+Reports → Owner PIN. Optional; once set, reopening a paid week, removing an attendant and importing data need it instead of the shared app PIN. Forgotten? Reset it with the app's recovery code.
+
 ### Activity Log
 
 Reports → Activity Log records every change (sales, payments, expenses, attendance and pay, team changes, paid weeks, commission rate, backups) with the date and time. It is read-only and included in the full backup.
@@ -28,5 +32,5 @@ Gross Sales − Tithe (10%) − Commission (editable %, on sales after tithe; a 
 
 - Two files: `index.html` (the whole app) and `sw.js` (offline cache).
 - All data is stored in the device's `localStorage` under keys starting with `ewenesu_`; there is no server. Use **Export Full Backup** regularly.
-- **Every deploy must bump `CACHE_NAME` in `sw.js`** (currently `ewenesu-carwash-v12`), otherwise devices keep the old version. After a deploy, close and reopen the app.
+- **Every deploy must bump `CACHE_NAME` in `sw.js`** (currently `ewenesu-carwash-v13`), otherwise devices keep the old version. After a deploy a green "New version ready — tap to update" bar appears (or close and reopen the app).
 - Dates use the device's local calendar date (never `toISOString()`), so early-morning entries land on the right day in Vanuatu time.
