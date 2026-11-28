@@ -942,7 +942,7 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
       </div>
       <button type="button" class="attendant-chip" onclick="setRangeThisWeek()" style="margin-bottom:12px;">This Week</button>
       <div class="grid2" style="align-items:end;margin-bottom:8px;">
-        <div style="font-size:11px;color:var(--text3);line-height:1.4;">Tithe is a fixed 10% of gross sales. Commission is editable and is calculated on sales after Tithe (before Expenses and Salaries).</div>
+        <div style="font-size:11px;color:var(--text3);line-height:1.4;">Tithe is a fixed 10% of gross sales. Commission is editable and is calculated on sales after Tithe (before Expenses and Salaries). A new rate applies from today on — earlier dates keep the rate they had.</div>
         <div class="field" style="margin-bottom:0;">
           <label>Commission Rate (%)</label>
           <input class="input" id="commissionRateInput" type="number" min="0" max="100" step="0.5" onchange="updateCommissionRate(this.value)">
@@ -1294,6 +1294,7 @@ var storageGroup = null;        // Map(key -> value before this tap), for undo
 var storageBooting = true;      // during start-up a failure must never stop the script
 var storageQuiet = false;       // true = undo silently (no popup), e.g. after a backup download
 var STORAGE_LIMIT_CHARS = 5000000; // most phone browsers allow about this much per site
+var storageProtected = null;    // true/false once the browser answers the "keep my data" request
 // The "not saved" error is deliberate and already explained to the user —
 // keep it out of the console as a crash.
 window.addEventListener('error', ev => { if (ev.error && ev.error.storageFull) ev.preventDefault(); });
@@ -1345,6 +1346,7 @@ function reloadAppState() {
   attendantSalaries = loadAttendantSalaries();
   vehicleProfiles = loadVehicleProfiles();
   commissionRatePercent = loadCommissionRate();
+  commissionHistory = loadCommissionHistory();
   attendance = loadAttendance();
   expenses = loadExpenses();
   revenueLog = loadRevenueLog() || {};
@@ -1376,7 +1378,9 @@ function renderStorageMeter() {
   const pct = Math.round(used / STORAGE_LIMIT_CHARS * 100);
   const warn = pct >= 80;
   el.textContent = `Storage used on this phone: ${(used / 1e6).toFixed(1)} MB of about 5 MB (${pct}%)` +
-    (warn ? ' — nearly full. Export a backup now.' : '');
+    (warn ? ' — nearly full. Export a backup now.' : '') +
+    (storageProtected === true ? ' · Protected from automatic clearing.'
+      : storageProtected === false ? ' · Not protected from automatic clearing — add the app to the Home Screen and keep backups.' : '');
   el.style.color = warn ? '#C62828' : '';
   el.style.fontWeight = warn ? '700' : '';
 }
@@ -1420,6 +1424,10 @@ const BONUS_PER_VEHICLE = 100;
 const TITHE_RATE = 0.10;
 const COMMISSION_RATE_KEY = 'ewenesu_commission_rate_percent'; // stored as a percent number, e.g. 10 = 10%
 const DEFAULT_COMMISSION_PERCENT = 10;
+// Every rate change is kept with the date it starts, so changing the rate
+// never rewrites past weeks or months. Shape: [{ from: 'YYYY-MM-DD', percent }]
+// sorted by `from`; the first entry's `from` is '' (= since the beginning).
+const COMMISSION_HISTORY_KEY = 'ewenesu_commission_rate_history';
 
 const LAYOUT_MODE_KEY = 'ewenesu_layout_mode'; // 'phone' | 'tablet'
 const SUN_MODE_KEY = 'ewenesu_sun_mode'; // 'on' | 'off' — high-contrast/larger-text mode for bright daylight
@@ -1483,6 +1491,7 @@ let expenseCategoryAmounts = loadExpenseCategoryAmounts();
 let attendantSalaries = loadAttendantSalaries();
 let vehicleProfiles = loadVehicleProfiles();
 let commissionRatePercent = loadCommissionRate();
+let commissionHistory = loadCommissionHistory();
 let attendance = loadAttendance();
 let expenses = loadExpenses();
 let editingExpenseId = null;
@@ -1512,6 +1521,7 @@ commitHistory();
 ensureAttendantSalaryBackfill();
 ensureVehicleProfileBackfill();
 ensureExpenseCategoryAmountBackfill();
+ensureCommissionHistory();
 trimWorkingLists();
 
 // ── INIT ─────────────────────────────────────────────────────────────────────
@@ -1736,12 +1746,70 @@ function loadCommissionRate() {
 function saveCommissionRate() {
   persist(COMMISSION_RATE_KEY, String(commissionRatePercent));
 }
+function loadCommissionHistory() {
+  try {
+    const h = JSON.parse(localStorage.getItem(COMMISSION_HISTORY_KEY));
+    return Array.isArray(h)
+      ? h.filter(x => x && typeof x.from === 'string' && typeof x.percent === 'number').sort((a, b) => a.from.localeCompare(b.from))
+      : [];
+  } catch (e) { return []; }
+}
+function saveCommissionHistory() {
+  persist(COMMISSION_HISTORY_KEY, JSON.stringify(commissionHistory));
+}
+// First run: everything up to now used the current rate (same as before).
+function ensureCommissionHistory() {
+  if (commissionHistory.length > 0) return;
+  commissionHistory = [{ from: '', percent: commissionRatePercent }];
+  saveCommissionHistory();
+}
+// The commission rate that applies to a given date. A week marked All Paid
+// keeps the rate it was locked with.
+function commissionRateOn(date) {
+  const w = findPaidWeekLock(date);
+  if (w && typeof w.commissionRate === 'number') return w.commissionRate;
+  let rate = commissionHistory.length ? commissionHistory[0].percent : commissionRatePercent;
+  for (const h of commissionHistory) { if (h.from <= date) rate = h.percent; else break; }
+  return rate;
+}
+// Commission for a set of sales, using each sale's own date's rate. With one
+// rate in the set this is exactly the old calculation.
+function computeCommission(salesEntries, netAfterTithe) {
+  const byRate = new Map();
+  let sales = 0;
+  salesEntries.forEach(e => {
+    const amt = Number(e.total_services) || 0;
+    if (!amt) return;
+    const r = commissionRateOn(e.date);
+    byRate.set(r, (byRate.get(r) || 0) + amt);
+    sales += amt;
+  });
+  const rates = [...byRate.keys()].sort((a, b) => a - b);
+  if (rates.length === 0) return { commission: 0, label: `Commission (${commissionRatePercent}%)` };
+  const rate = rates.length === 1 ? rates[0] : [...byRate].reduce((a, [r, amt]) => a + r * amt, 0) / sales;
+  return {
+    commission: Math.round(netAfterTithe * (rate / 100)),
+    label: `Commission (${rates.join('% / ')}%)`,
+  };
+}
 function updateCommissionRate(value) {
   const num = parseFloat(value);
   const oldCommissionRate = commissionRatePercent;
-  commissionRatePercent = (isNaN(num) || num < 0) ? 0 : num;
-  saveCommissionRate();
-  if (oldCommissionRate !== commissionRatePercent) logActivity('settings', `Commission rate changed — ${oldCommissionRate}% → ${commissionRatePercent}%`);
+  const newRate = (isNaN(num) || num < 0) ? 0 : num;
+  if (newRate !== oldCommissionRate) {
+    // A new rate applies from today on. If today is already in a paid week,
+    // it starts tomorrow so the paid week's figures don't move.
+    let from = todayStr();
+    if (isDateLocked(from)) {
+      const d = new Date(from + 'T00:00:00'); d.setDate(d.getDate() + 1); from = toLocalDateStr(d);
+    }
+    commissionHistory = commissionHistory.filter(h => h.from < from);
+    commissionHistory.push({ from, percent: newRate });
+    commissionRatePercent = newRate;
+    saveCommissionRate();
+    saveCommissionHistory();
+    logActivity('settings', `Commission rate changed — ${oldCommissionRate}% → ${commissionRatePercent}% (from ${from}; earlier dates keep their rate)`);
+  }
   const input = document.getElementById('commissionRateInput');
   if (input) input.value = commissionRatePercent;
   renderRangeStats();
@@ -1915,7 +1983,12 @@ function pruneOldHistory() {
   cutoff.setDate(cutoff.getDate() - HISTORY_RETENTION_DAYS);
   const cutoffStr = toLocalDateStr(cutoff);
 
-  historyEntries = historyEntries.filter(e => e.date >= cutoffStr);
+  // A sale that is still owed money is never dropped, however old — it stays
+  // on the Money Owed list until it's paid. An unpaid sale that already fell
+  // out of history but is still in the working list is put back.
+  const histIds = new Set(historyEntries.map(e => e.id));
+  entries.forEach(e => { if (amountOwed(e) > 0 && !histIds.has(e.id)) historyEntries.push({ ...e }); });
+  historyEntries = historyEntries.filter(e => e.date >= cutoffStr || amountOwed(e) > 0);
   historyExpenses = historyExpenses.filter(e => e.date >= cutoffStr);
   Object.keys(historyAttendance).forEach(date => {
     if (date < cutoffStr) delete historyAttendance[date];
@@ -1941,6 +2014,10 @@ function trimWorkingLists() {
     if (date < cutoff && historyAttendance[date]) { delete attendance[date]; attChanged = true; }
   });
   if (attChanged) saveAttendance();
+}
+
+function amountOwed(e) {
+  return Math.max(0, (Number(e.total_services) || 0) - (Number(e.paid) || 0));
 }
 
 function commitHistory() {
@@ -1978,7 +2055,12 @@ function mirrorAttendanceDateToHistory(date) {
 }
 
 // ── HELPERS ───────────────────────────────────────────────────────────────────
-function escapeAttr(s) { return s.replace(/'/g, "\\'"); }
+// For a value placed inside '…' in an inline onclick="…": escape it for the
+// JavaScript string first, then for the HTML attribute, so names with quotes,
+// backslashes or < > & can't break the button (or inject anything).
+function escapeAttr(s) {
+  return escHtml(String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' '));
+}
 // IMPORTANT: use the device's LOCAL calendar date, not toISOString() (which is
 // always UTC). Vanuatu is UTC+11 with no daylight saving, so toISOString()
 // would report the wrong (previous) date for roughly the first 11 hours of
@@ -2239,7 +2321,7 @@ function renderAttRows() {
     <div class="att-row ${present ? 'active' : ''}" id="attrow_${cssId(name)}">
       <div class="att-main" onclick="toggleAttendance('${escapeAttr(name)}')">
         <span class="att-dot">${present ? '●' : '○'}</span>
-        <span class="att-name">${name}</span>
+        <span class="att-name">${escHtml(name)}</span>
         <span class="att-status">${present ? 'Present' : 'Absent'}</span>
         <button type="button" class="tag-edit" onclick="event.stopPropagation(); renameAttendant('${escapeAttr(name)}')">Edit</button>
         ${hiddenStaff.includes(name)
@@ -2430,7 +2512,7 @@ function renderHiddenStaffList() {
     <div class="att-row">
       <div class="att-main" style="cursor:default;">
         <span class="att-dot">○</span>
-        <span class="att-name">${name}</span>
+        <span class="att-name">${escHtml(name)}</span>
         <span class="att-status">Hidden</span>
         <button type="button" class="tag-edit" onclick="unhideAttendant('${escapeAttr(name)}')">Unhide</button>
       </div>
@@ -2546,7 +2628,7 @@ function renderAttendanceSummaryHTML(rows) {
   return rows.map(([name, d]) => `
     <div class="att-summary-person">
       <div class="att-summary-header">
-        <span class="att-summary-name">${name}<span class="att-summary-days">${d.days} day${d.days !== 1 ? 's' : ''}</span></span>
+        <span class="att-summary-name">${escHtml(name)}<span class="att-summary-days">${d.days} day${d.days !== 1 ? 's' : ''}</span></span>
         <span class="att-summary-total">
           <span class="att-summary-formula">VT ${Math.round(d.salary).toLocaleString()} + VT ${Math.round(d.bonus).toLocaleString()} =</span>
           VT ${Math.round(d.pay).toLocaleString()}
@@ -2555,7 +2637,7 @@ function renderAttendanceSummaryHTML(rows) {
       ${d.breakdown.map(b => `
         <div class="att-day-row">
           <div class="att-day-top">
-            <span class="tag tag-date">${b.date}</span>
+            <span class="tag tag-date">${escHtml(b.date)}</span>
             <span class="att-day-total">VT ${b.total.toLocaleString()}</span>
           </div>
           <div class="att-day-detail">Salary VT ${b.salary.toLocaleString()} · Bonus VT ${b.bonus.toLocaleString()}</div>
@@ -2605,13 +2687,13 @@ function renderAttLog() {
   el.innerHTML = dates.map(date => {
     const namesStr = Object.entries(historyAttendance[date]).map(([name, rec]) => {
       const total = (Number(rec.salary) || 0) + (Number(rec.bonus) || 0);
-      return total > 0 ? `${name} (VT ${total.toLocaleString()})` : name;
+      return total > 0 ? `${escHtml(name)} (VT ${total.toLocaleString()})` : escHtml(name);
     }).join(', ');
     return `
-    <div class="entry-card" style="cursor:pointer;" onclick="jumpAttToDate('${date}')">
+    <div class="entry-card" style="cursor:pointer;" onclick="jumpAttToDate('${escapeAttr(date)}')">
       <div class="entry-tags" style="margin-bottom:2px;">
-        <span class="tag tag-date">${date}</span>
-        <button type="button" class="tag-edit" onclick="event.stopPropagation(); jumpAttToDate('${date}')">Edit</button>
+        <span class="tag tag-date">${escHtml(date)}</span>
+        <button type="button" class="tag-edit" onclick="event.stopPropagation(); jumpAttToDate('${escapeAttr(date)}')">Edit</button>
       </div>
       <div style="font-size:13px;color:var(--text);font-weight:600;">${namesStr}</div>
     </div>`;
@@ -2644,7 +2726,7 @@ function renderExpenseQuickRows() {
     <div class="att-row ${active ? 'active' : ''}" id="expqrow_${cssId(cat)}">
       <div class="att-main" onclick="toggleQuickExpense('${escapeAttr(cat)}')">
         <span class="att-dot">${active ? '●' : '○'}</span>
-        <span class="att-name">${cat}</span>
+        <span class="att-name">${escHtml(cat)}</span>
         <span class="att-status">${active ? 'Added' : 'Add'}</span>
       </div>
       ${active ? `
@@ -2943,15 +3025,15 @@ function renderExpenseCard(e) {
     <div class="entry-card">
       <div class="entry-top">
         <div class="entry-left">
-          <span class="entry-plate">${e.category}</span>
-          ${e.notes ? `<span class="entry-desc">${e.notes}</span>` : ''}
+          <span class="entry-plate">${escHtml(e.category)}</span>
+          ${e.notes ? `<span class="entry-desc">${escHtml(e.notes)}</span>` : ''}
         </div>
         <span class="entry-total">VT ${Number(e.amount).toLocaleString()}</span>
       </div>
       <div class="entry-tags">
-        <span class="tag tag-date">${e.date}</span>
-        <button type="button" class="tag-edit" onclick="editExpense(${e.id})">Edit</button>
-        <button type="button" class="tag-delete" onclick="deleteExpense(${e.id})">Delete</button>
+        <span class="tag tag-date">${escHtml(e.date)}</span>
+        <button type="button" class="tag-edit" onclick="editExpense(${Number(e.id)})">Edit</button>
+        <button type="button" class="tag-delete" onclick="deleteExpense(${Number(e.id)})">Delete</button>
       </div>
     </div>`;
 }
@@ -3068,7 +3150,7 @@ function renderExpenseCategoryBreakdown(agg) {
     return `
     <div class="rev-bar-row">
       <div class="rev-bar-top">
-        <span class="rev-bar-name">${cat} <span class="rev-bar-count">(${cnt}×)</span></span>
+        <span class="rev-bar-name">${escHtml(cat)} <span class="rev-bar-count">(${cnt}×)</span></span>
         <span class="rev-bar-total">VT ${total.toLocaleString()}</span>
       </div>
       <div class="rev-bar-track"><div class="rev-bar-fill" style="width:${pct}%;background:var(--green);"></div></div>
@@ -3255,22 +3337,22 @@ function renderEntryCard(e, isPending) {
   <div class="entry-card">
     <div class="entry-top">
       <div class="entry-left">
-        <span class="entry-plate">${e.plate || '—'}</span>
-        ${desc ? `<span class="entry-desc">${desc}</span>` : ''}
+        <span class="entry-plate">${escHtml(e.plate || '—')}</span>
+        ${desc ? `<span class="entry-desc">${escHtml(desc)}</span>` : ''}
       </div>
       <span class="entry-total">VT ${e.total_services.toLocaleString()}</span>
     </div>
     <div class="entry-tags">
-      <span class="tag tag-date">${e.date}</span>
-      ${e.time ? `<span class="tag tag-time">${e.time}</span>` : ''}
+      <span class="tag tag-date">${escHtml(e.date)}</span>
+      ${e.time ? `<span class="tag tag-time">${escHtml(e.time)}</span>` : ''}
       ${e.paid ? `<span class="tag tag-paid">Paid VT ${Number(e.paid).toLocaleString()}</span>` : ''}
       ${outstanding > 0 ? `<span class="tag tag-outstanding">Owes VT ${outstanding.toLocaleString()}</span>` : ''}
       ${tags}
-      ${outstanding > 0 ? `<button type="button" class="tag-payment" onclick="applyPayment(${e.id})">💳 Add Payment</button>` : ''}
-      ${isPending ? `<button type="button" class="tag-edit" onclick="editEntry(${e.id})">Edit</button>` : ''}
-      ${isPending ? `<button type="button" class="tag-delete" onclick="deleteEntry(${e.id})">Delete</button>` : ''}
+      ${outstanding > 0 ? `<button type="button" class="tag-payment" onclick="applyPayment(${Number(e.id)})">💳 Add Payment</button>` : ''}
+      ${isPending ? `<button type="button" class="tag-edit" onclick="editEntry(${Number(e.id)})">Edit</button>` : ''}
+      ${isPending ? `<button type="button" class="tag-delete" onclick="deleteEntry(${Number(e.id)})">Delete</button>` : ''}
     </div>
-    ${e.notes ? `<div class="entry-note">📝 ${e.notes}</div>` : ''}
+    ${e.notes ? `<div class="entry-note">📝 ${escHtml(e.notes)}</div>` : ''}
   </div>`;
 }
 
@@ -3296,7 +3378,7 @@ function renderEntryList() {
       : `No entries match "${salesSearchTerm}" in the past year.`;
 
     list.innerHTML = matches.length === 0
-      ? `<p style="font-size:13px;color:var(--text3);text-align:center;padding:16px 0;">${noMatchMsg}</p>`
+      ? `<p style="font-size:13px;color:var(--text3);text-align:center;padding:16px 0;">${escHtml(noMatchMsg)}</p>`
       : matches.map(e => renderEntryCard(e, true)).join('');
     return;
   }
@@ -3329,9 +3411,8 @@ function setRangeThisWeek() {
 }
 
 function computeRangeTotals(from, to) {
-  const sales = historyEntries
-    .filter(e => e.date >= from && e.date <= to)
-    .reduce((a, e) => a + (Number(e.total_services) || 0), 0);
+  const rangeEntries = historyEntries.filter(e => e.date >= from && e.date <= to);
+  const sales = rangeEntries.reduce((a, e) => a + (Number(e.total_services) || 0), 0);
 
   let salaries = 0;
   Object.entries(historyAttendance).forEach(([date, dayObj]) => {
@@ -3352,11 +3433,11 @@ function computeRangeTotals(from, to) {
   // 3. Sales After Commission − Expenses − Salaries & Bonus = Total Net Sales
   const tithe = Math.round(sales * TITHE_RATE);
   const netAfterTithe = sales - tithe;
-  const commission = Math.round(netAfterTithe * (commissionRatePercent / 100));
+  const { commission, label: commissionLabel } = computeCommission(rangeEntries, netAfterTithe);
   const salesAfterCommission = netAfterTithe - commission;
   const net = salesAfterCommission - exp - salaries;
 
-  return { sales, tithe, commission, exp, salaries, net };
+  return { sales, tithe, commission, exp, salaries, net, commissionLabel };
 }
 
 function renderRangeStats() {
@@ -3372,7 +3453,7 @@ function renderRangeStats() {
   document.getElementById('rangeTithe').textContent = 'VT ' + r.tithe.toLocaleString();
   document.getElementById('rangeCommission').textContent = 'VT ' + r.commission.toLocaleString();
   const rangeCommLabel = document.getElementById('rangeCommissionLabel');
-  if (rangeCommLabel) rangeCommLabel.textContent = `Commission (${commissionRatePercent}%)`;
+  if (rangeCommLabel) rangeCommLabel.textContent = r.commissionLabel;
   document.getElementById('rangeSalaries').textContent = 'VT ' + r.salaries.toLocaleString();
   document.getElementById('rangeExpenses').textContent = 'VT ' + r.exp.toLocaleString();
   const netEl = document.getElementById('rangeNet');
@@ -3461,7 +3542,7 @@ function renderPaidWeekStatus() {
   if (fullyLocked) {
     html += overlapping.map(w =>
       `<div>🔒 <strong>All Paid — locked.</strong> ${fmtShortDate(w.from)} → ${fmtShortDate(w.to)}, marked paid ${fmtLockStamp(w.lockedAt)}` +
-      (w.totals ? ` (Net VT ${Number(w.totals.net).toLocaleString()} at ${w.commissionRate}% commission)` : '') +
+      (w.totals ? ` (Net VT ${Number(w.totals.net).toLocaleString()}${typeof w.commissionRate === 'number' ? ` at ${w.commissionRate}% commission` : ''})` : '') +
       `. Sales, attendance and expenses on these dates can't be changed.</div>`
     ).join('');
   } else if (overlapping.length > 0) {
@@ -3507,7 +3588,9 @@ function handleMarkWeekPaid() {
   paidWeeks.push({
     id: Date.now(), from: r.from, to: r.to,
     lockedAt: new Date().toISOString(),
-    commissionRate: commissionRatePercent,
+    // Kept only when the whole week has one rate; otherwise each date's
+    // rate comes from the dated rate history, which never changes backwards.
+    commissionRate: (() => { const rs = new Set(datesInRange(r.from, r.to).map(commissionRateOn)); return rs.size === 1 ? [...rs][0] : null; })(),
     totals: t
   });
   savePaidWeeks();
@@ -3607,7 +3690,7 @@ function renderWeeklyStats() {
   // Sales After Commission − Expenses − Salaries & Bonus = Total Net Sales.
   const titheTotal = Math.round(salesTotal * TITHE_RATE);
   const netAfterTithe = salesTotal - titheTotal;
-  const commissionTotal = Math.round(netAfterTithe * (commissionRatePercent / 100));
+  const { commission: commissionTotal, label: commissionLabel } = computeCommission(monthEntries, netAfterTithe);
   const salesAfterCommission = netAfterTithe - commissionTotal;
   const net = salesAfterCommission - expenseTotal - salaryTotal;
 
@@ -3615,7 +3698,7 @@ function renderWeeklyStats() {
   document.getElementById('statTithe').textContent    = 'VT ' + titheTotal.toLocaleString();
   document.getElementById('statCommission').textContent = 'VT ' + commissionTotal.toLocaleString();
   const commLabel = document.getElementById('statCommissionLabel');
-  if (commLabel) commLabel.textContent = `Commission (${commissionRatePercent}%)`;
+  if (commLabel) commLabel.textContent = commissionLabel;
   document.getElementById('statExpenses').textContent = 'VT ' + expenseTotal.toLocaleString();
   document.getElementById('statSalaries').textContent = 'VT ' + salaryTotal.toLocaleString();
   const netEl = document.getElementById('statNet');
@@ -3630,7 +3713,7 @@ function renderWeeklyExpSummary() {
   card.classList.remove('hidden');
   document.getElementById('weeklyExpSummary').innerHTML = rows.map(([cat, total]) => `
     <div class="staff-breakdown-row">
-      <span class="staff-breakdown-name">${cat}</span>
+      <span class="staff-breakdown-name">${escHtml(cat)}</span>
       <span class="staff-breakdown-total">VT ${total.toLocaleString()}</span>
     </div>`).join('');
 }
@@ -3674,7 +3757,7 @@ function renderWeeklyVehicleSummary() {
   card.classList.remove('hidden');
   document.getElementById('weeklyVehicleSummary').innerHTML = rows.map(([type, d]) => `
     <div class="staff-breakdown-row">
-      <span class="staff-breakdown-name">${type}<span class="staff-breakdown-meta">${d.count} wash${d.count !== 1 ? 'es' : ''}</span></span>
+      <span class="staff-breakdown-name">${escHtml(type)}<span class="staff-breakdown-meta">${d.count} wash${d.count !== 1 ? 'es' : ''}</span></span>
       <span class="staff-breakdown-total">VT ${d.total.toLocaleString()}</span>
     </div>`).join('');
 }
@@ -3747,7 +3830,17 @@ function renderRevenueTab() {
 
   const dates = getRevenueDateRange(fromEl.value, toEl.value);
   const agg = aggregateRevenue(dates);
-  const outstanding = Math.max(0, agg.total - agg.paid);
+  // Add up what each unpaid sale still owes — an overpayment on one car
+  // must not cancel out another car's debt. Days older than the detailed
+  // history fall back to that day's totals.
+  const dateSet = new Set(dates);
+  const owedByDate = {};
+  historyEntries.forEach(e => { if (dateSet.has(e.date)) owedByDate[e.date] = (owedByDate[e.date] || 0) + amountOwed(e); });
+  const outstanding = dates.reduce((sum, d) => {
+    if (d in owedByDate) return sum + owedByDate[d];
+    const day = revenueLog[d];
+    return sum + (day ? Math.max(0, day.total - day.paid) : 0);
+  }, 0);
 
   document.getElementById('revTotalRevenue').textContent = 'VT ' + agg.total.toLocaleString();
   document.getElementById('revVehicleCount').textContent = agg.count.toLocaleString();
@@ -3795,16 +3888,16 @@ function renderPaymentDiscrepancies() {
     <div class="entry-card">
       <div class="entry-top">
         <div class="entry-left">
-          <span class="entry-plate">${plate}</span>
-          ${desc ? `<span class="entry-desc">${desc}</span>` : ''}
+          <span class="entry-plate">${escHtml(plate)}</span>
+          ${desc ? `<span class="entry-desc">${escHtml(desc)}</span>` : ''}
         </div>
         <span class="entry-total" style="color:${isOver ? '#E65100' : '#8B1A1A'};">${isOver ? '+' : '-'}VT ${Math.round(Math.abs(diff)).toLocaleString()}</span>
       </div>
       <div class="entry-tags">
-        <span class="tag tag-date">${e.date}</span>
+        <span class="tag tag-date">${escHtml(e.date)}</span>
         <span class="tag">Total VT ${Number(e.total_services || 0).toLocaleString()}</span>
         <span class="tag ${isOver ? 'tag-paid' : 'tag-outstanding'}">${isOver ? 'Paid' : 'Owes'} VT ${Number(isOver ? (e.paid || 0) : Math.abs(diff)).toLocaleString()}</span>
-        <button type="button" class="tag-edit" onclick="editEntry(${e.id})">Edit</button>
+        <button type="button" class="tag-edit" onclick="editEntry(${Number(e.id)})">Edit</button>
       </div>
     </div>`;
   }).join('');
@@ -3840,14 +3933,14 @@ function renderOutstandingCustomers() {
     <div class="entry-card" style="cursor:pointer;" onclick="jumpToPlateSearch('${escapeAttr(r.plate)}')">
       <div class="entry-top">
         <div class="entry-left">
-          <span class="entry-plate">${r.plate}</span>
-          ${r.desc ? `<span class="entry-desc">${r.desc}</span>` : ''}
+          <span class="entry-plate">${escHtml(r.plate)}</span>
+          ${r.desc ? `<span class="entry-desc">${escHtml(r.desc)}</span>` : ''}
         </div>
         <span class="entry-total" style="color:#8B1A1A;">VT ${Math.round(r.owed).toLocaleString()}</span>
       </div>
       <div class="entry-tags">
         <span class="tag tag-outstanding">${r.count} unpaid visit${r.count !== 1 ? 's' : ''}</span>
-        <span class="tag tag-date">Since ${r.oldestDate}</span>
+        <span class="tag tag-date">Since ${escHtml(r.oldestDate)}</span>
       </div>
     </div>`).join('');
 }
@@ -3922,7 +4015,7 @@ function renderRevenueVehicleBreakdown(agg) {
     return `
     <div class="rev-bar-row">
       <div class="rev-bar-top">
-        <span class="rev-bar-name">${type} <span class="rev-bar-count">(${cnt} vehicle${cnt !== 1 ? 's' : ''})</span></span>
+        <span class="rev-bar-name">${escHtml(type)} <span class="rev-bar-count">(${cnt} vehicle${cnt !== 1 ? 's' : ''})</span></span>
         <span class="rev-bar-total">VT ${total.toLocaleString()}</span>
       </div>
       <div class="rev-bar-track"><div class="rev-bar-fill" style="width:${pct}%;background:var(--green);"></div></div>
@@ -4472,7 +4565,7 @@ function buildAndDownload() {
 
       const titheTotal = Math.round(salesTotal * TITHE_RATE);
       const netAfterTithe = salesTotal - titheTotal;
-      const commissionTotal = Math.round(netAfterTithe * (commissionRatePercent / 100));
+      const { commission: commissionTotal, label: commissionLabel } = computeCommission(monthEntries, netAfterTithe);
       const salesAfterCommission = netAfterTithe - commissionTotal;
       const net = salesAfterCommission - expenseTotal - salaryTotal;
 
@@ -4481,7 +4574,7 @@ function buildAndDownload() {
         [`Vehicles Washed`, monthEntries.length],
         [`Sales`, salesTotal],
         [`Tithe (${Math.round(TITHE_RATE * 100)}%)`, titheTotal],
-        [`Commission (${commissionRatePercent}%)`, commissionTotal],
+        [commissionLabel, commissionTotal],
         [`Expenses`, expenseTotal],
         [`Salaries + Bonus`, salaryTotal],
         [`Net`, net],
@@ -4597,7 +4690,7 @@ function buildAndDownloadPayrollReport() {
 
       const titheTotal = Math.round(salesTotal * TITHE_RATE);
       const netAfterTithe = salesTotal - titheTotal;
-      const commissionTotal = Math.round(netAfterTithe * (commissionRatePercent / 100));
+      const { commission: commissionTotal, label: commissionLabel } = computeCommission(monthEntries, netAfterTithe);
       const salesAfterCommission = netAfterTithe - commissionTotal;
       const net = salesAfterCommission - expenseTotal - salaryTotal;
 
@@ -4605,7 +4698,7 @@ function buildAndDownloadPayrollReport() {
         [`Month`, month],
         [`Sales`, salesTotal],
         [`Tithe (${Math.round(TITHE_RATE * 100)}%)`, titheTotal],
-        [`Commission (${commissionRatePercent}%)`, commissionTotal],
+        [commissionLabel, commissionTotal],
         [`Expenses`, expenseTotal],
         [`Salaries + Bonus`, salaryTotal],
         [`Net`, net],
@@ -4696,13 +4789,13 @@ function analyzeMonthlyPerformance(month) {
   const expenseTotal = monthExpenses.reduce((a, e) => a + (Number(e.amount) || 0), 0);
   const titheTotal = Math.round(salesTotal * TITHE_RATE);
   const netAfterTithe = salesTotal - titheTotal;
-  const commissionTotal = Math.round(netAfterTithe * (commissionRatePercent / 100));
+  const { commission: commissionTotal, label: commissionLabel } = computeCommission(monthEntries, netAfterTithe);
   const salesAfterCommission = netAfterTithe - commissionTotal;
   const net = salesAfterCommission - expenseTotal - salaryTotal;
   const netMarginPct = salesTotal ? (net / salesTotal * 100) : 0;
 
   const paidTotal = monthEntries.reduce((a, e) => a + (Number(e.paid) || 0), 0);
-  const outstandingTotal = Math.max(0, salesTotal - paidTotal);
+  const outstandingTotal = monthEntries.reduce((a, e) => a + amountOwed(e), 0); // per sale: overpayments don't hide debts
   const collectionRatePct = salesTotal ? ((salesTotal - outstandingTotal) / salesTotal * 100) : 100;
 
   // Daily totals
@@ -4831,7 +4924,7 @@ function analyzeMonthlyPerformance(month) {
 
   return {
     month, salesTotal, vehicleCount, avgTicket, salaryTotal, expenseTotal,
-    titheTotal, commissionTotal, net, netMarginPct, paidTotal, outstandingTotal, collectionRatePct,
+    titheTotal, commissionTotal, commissionLabel, net, netMarginPct, paidTotal, outstandingTotal, collectionRatePct,
     dailyRows, weeklyRows, peakWeekIdx, slowWeekIdx,
     dowRows, strongestDow, weakestDow,
     bestDay, worstDay, zeroSalesWeekdays,
@@ -5028,7 +5121,7 @@ function renderMonthlyPerformancePDF(month, a) {
     ['Vehicles Washed', a.vehicleCount.toLocaleString()],
     ['Sales', 'VT ' + Math.round(a.salesTotal).toLocaleString()],
     [`Tithe (${Math.round(TITHE_RATE * 100)}%)`, 'VT ' + Math.round(a.titheTotal).toLocaleString()],
-    [`Commission (${commissionRatePercent}%)`, 'VT ' + Math.round(a.commissionTotal).toLocaleString()],
+    [a.commissionLabel, 'VT ' + Math.round(a.commissionTotal).toLocaleString()],
     ['Expenses', 'VT ' + Math.round(a.expenseTotal).toLocaleString()],
     ['Salaries + Bonus', 'VT ' + Math.round(a.salaryTotal).toLocaleString()],
     ['Net', 'VT ' + Math.round(a.net).toLocaleString()],
@@ -5124,6 +5217,14 @@ function renderMonthlyPerformancePDF(month, a) {
 storageBooting = false; // from here on a failed save undoes the tap and says so
 refreshAll();
 renderStorageMeter();
+// Ask the browser to keep this app's data even when the phone is low on
+// space (without this, browsers may clear site data on their own).
+if (navigator.storage && navigator.storage.persist) {
+  navigator.storage.persisted()
+    .then(already => already || navigator.storage.persist())
+    .then(granted => { storageProtected = !!granted; renderStorageMeter(); })
+    .catch(() => {});
+}
 
 
 </script>

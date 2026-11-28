@@ -6,8 +6,20 @@ Last updated: 28 Nov 2026. Read this before changing anything.
 
 - Live at https://natsongkiri2-wq.github.io/ewenesu-carwash/ (GitHub Pages, deploys from `main`).
 - Owner: Frank (GitHub `natsongkiri2-wq`). Used daily on a phone at the wash bay, offline.
-- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v11`.
+- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v12`.
 - Everything below is deployed. Nothing is half-built.
+
+### Added on 28 Nov 2026, second push (audit high-priority items)
+
+| Change | Entry points in `index.html` |
+|---|---|
+| Commission rate history: a rate change applies from today on (tomorrow if today is in a paid week); earlier dates keep their rate. All totals, Excel and PDF use each sale's own date's rate; a mixed range is labelled e.g. "Commission (10% / 20%)". Paid weeks with a stored `commissionRate` keep it. New key `ewenesu_commission_rate_history` = `[{from, percent}]` (first `from` is ''). | `commissionRateOn`, `computeCommission`, `updateCommissionRate` |
+| Outstanding (Revenue tab, PDF) adds up what each sale owes; overpayments no longer cancel debts. | `amountOwed`, `renderRevenueTab`, `analyzeMonthlyPerformance` |
+| Unpaid sales are never pruned from history, however old; an unpaid sale that had already dropped out is put back from the working list. | `pruneOldHistory` |
+| All names, plates, notes, categories and dates are HTML-escaped; `escapeAttr` now escapes for JS-in-attribute (quotes, backslashes, < > &). | `escHtml`, `escapeAttr` |
+| Asks the browser to keep the app's data (`navigator.storage.persist()`); result shown on the storage meter. | end of boot, `renderStorageMeter` |
+
+**Rule:** any new commission figure must use `computeCommission(entries, netAfterTithe)`, never `commissionRatePercent` directly. Any user text put into `innerHTML` must go through `escHtml`; any value inside `onclick="…('…')"` through `escapeAttr`.
 
 ### Added on 28 Nov 2026 (from the 28 Nov audit — the three "must fix" items)
 
@@ -59,7 +71,7 @@ All app data uses the `ewenesu_` prefix, which is what Export/Import Full Backup
 - Attendance: `ewenesu_attendance`, `ewenesu_history_attendance`, `ewenesu_staff`, `ewenesu_hidden_staff`, `ewenesu_attendant_salaries`
 - Paid weeks: `ewenesu_paid_weeks` (`[{id, from, to, lockedAt, commissionRate, totals}]`), `ewenesu_paid_week_log` (`[{from, to, lockedAt, unlockedAt, reason}]`)
 - Activity log: `ewenesu_activity_log` (`[{t, cat, text, k?, from?}]`, capped at 3,000)
-- Settings: `ewenesu_commission_rate_percent`, `ewenesu_layout_mode`, `ewenesu_sun_mode`, backup reminder timestamps
+- Settings: `ewenesu_commission_rate_percent` (current rate), `ewenesu_commission_rate_history`, `ewenesu_layout_mode`, `ewenesu_sun_mode`, backup reminder timestamps
 - Login (not in backups): `lk_auth`, `lk_auth_fail`
 
 ## Business rules
@@ -117,5 +129,5 @@ The jsdom test scripts are not stored in this repo; they are rewritten per sessi
 
 - Phone confirmation of the 13 Nov features (see top).
 - Phone confirmation of the 28 Nov changes.
-- Remaining audit items (see the audit doc): commission rate history, outstanding total netting overpayments, debts dropping off after 365 days, escaping names/notes, `navigator.storage.persist()`.
+- Remaining audit items (medium/low in the audit doc): stale auto bonus, activity log capped at 3,000 lines, Excel drops plate leading zeros, network-first SW without timeout, shared PIN for paid-week unlock, editing an old day's salary changes the default, quick-add VT 0 expense.
 - Optional, only if Frank asks: separate owner PIN for week unlock and unhide; CSV export of the activity log; lock indicator on entry cards.
