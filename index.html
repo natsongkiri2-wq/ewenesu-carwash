@@ -531,6 +531,10 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
 </div>
 
 <div id="offlineBanner">⚡ You are offline — entries are saved locally</div>
+<div id="storageFullBanner" class="hidden" style="position:sticky;top:0;z-index:50;background:#C62828;color:#fff;padding:12px 14px;font-size:14px;font-weight:600;line-height:1.4;text-align:center;">
+  ⚠️ Phone storage is full — the last change was NOT saved.<br>
+  <button type="button" onclick="exportBackup()" style="margin-top:8px;background:#fff;color:#C62828;border:none;border-radius:10px;padding:8px 14px;font-weight:700;font-size:14px;">💾 Export Full Backup now</button>
+</div>
 
 <div style="max-width:var(--content-max);margin:0 auto;">
 
@@ -920,7 +924,7 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
 
     <!-- Info notice -->
     <div class="alert info" id="offlineInfo" style="margin-bottom:12px;">
-      📅 Sales, attendance & pay, and expenses build up here through the month. At month's end, download the full report and clear to start fresh. Clearing only resets this working list — your full history stays on this device for about a year (see search below, or the Revenue tab).
+      📅 Sales, attendance & pay, and expenses build up here. The working list keeps this month and last month; older records stay in the full history on this device for about a year (see search on the Revenue tab) and can still be downloaded, edited or deleted.
     </div>
 
     <!-- Weekly payout check -->
@@ -1045,6 +1049,7 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
     <button class="btn-backup" onclick="document.getElementById('importBackupInput').click()">📥 Import Data (from another device)</button>
     <input type="file" id="importBackupInput" accept=".json" class="hidden" onchange="handleImportBackup(event)">
     <div style="font-size:11px;color:var(--text3);text-align:center;line-height:1.4;margin:-8px 0 12px;">Moving to a new phone or tablet? Tap Export here, send that file to the new device (email, USB, cloud drive, etc.), then open the app there and tap Import.</div>
+    <div id="storageMeter" style="font-size:11px;color:var(--text3);text-align:center;line-height:1.4;margin:0 0 12px;"></div>
 
   </div>
 </div>
@@ -1277,6 +1282,105 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
   if (already && lget(AUTH_KEY)) { resetIdle(); } else { lock(); }
 })();
 
+// ── SAFE STORAGE ─────────────────────────────────────────────────────────────
+// Every app write goes through persist(). Writes made during one tap are
+// grouped together; if any of them fails because the phone's storage is full,
+// the writes already made in that tap are undone, everything on screen is
+// reloaded from storage, and the user is told the change was NOT saved — so
+// nothing ever looks saved when it isn't, and screen and storage never
+// disagree. Declared with `var` at the very top because start-up code writes
+// to storage before the rest of the script is reached.
+var storageGroup = null;        // Map(key -> value before this tap), for undo
+var storageBooting = true;      // during start-up a failure must never stop the script
+var storageQuiet = false;       // true = undo silently (no popup), e.g. after a backup download
+var STORAGE_LIMIT_CHARS = 5000000; // most phone browsers allow about this much per site
+// The "not saved" error is deliberate and already explained to the user —
+// keep it out of the console as a crash.
+window.addEventListener('error', ev => { if (ev.error && ev.error.storageFull) ev.preventDefault(); });
+function isQuotaError(err) {
+  return !!err && (err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED' || err.code === 22 || err.code === 1014);
+}
+function persist(key, str) {
+  if (!storageGroup) {
+    const group = new Map();
+    storageGroup = group;
+    Promise.resolve().then(() => { if (storageGroup === group) storageGroup = null; });
+  }
+  if (!storageGroup.has(key)) storageGroup.set(key, localStorage.getItem(key));
+  try {
+    localStorage.setItem(key, str);
+  } catch (err) {
+    if (!isQuotaError(err)) throw err;
+    handleStorageFull();
+    if (storageBooting) return false; // keep starting up; the banner explains
+    const e = new Error('Phone storage is full — change not saved');
+    e.storageFull = true;
+    throw e; // stops the rest of this tap's change
+  }
+  return true;
+}
+function handleStorageFull() {
+  const group = storageGroup;
+  storageGroup = null;
+  if (!storageBooting && group) {
+    // Undo this tap: remove first (frees space), then put the old values back.
+    group.forEach((_, k) => { try { localStorage.removeItem(k); } catch (e) {} });
+    group.forEach((v, k) => { if (v !== null) { try { localStorage.setItem(k, v); } catch (e) {} } });
+    try { reloadAppState(); } catch (e) { console.error(e); }
+  }
+  const banner = document.getElementById('storageFullBanner');
+  if (banner) banner.classList.remove('hidden');
+  if (!storageQuiet && !storageBooting) {
+    alert('⚠️ Phone storage is full — this change was NOT saved.\n\nGo to Reports and tap "Export Full Backup" straight away, then ask the owner to free up space before carrying on.');
+  }
+}
+// Puts every in-memory list back to exactly what storage holds, then redraws.
+function reloadAppState() {
+  entries = loadEntries();
+  staff = loadStaff();
+  hiddenStaff = loadHiddenStaff();
+  activityLog = loadActivityLog();
+  expenseCategories = loadExpenseCategories();
+  expenseCategoryAmounts = loadExpenseCategoryAmounts();
+  attendantSalaries = loadAttendantSalaries();
+  vehicleProfiles = loadVehicleProfiles();
+  commissionRatePercent = loadCommissionRate();
+  attendance = loadAttendance();
+  expenses = loadExpenses();
+  revenueLog = loadRevenueLog() || {};
+  historyEntries = loadHistoryEntries();
+  historyAttendance = loadHistoryAttendance();
+  historyExpenses = loadHistoryExpenses();
+  paidWeeks = loadPaidWeeks();
+  paidWeekLog = loadPaidWeekLog();
+  const redraws = [renderAttRows, renderAttWeekSummary, renderAttLog, renderExpenseQuickRows,
+    renderExpenseList, updateExpenseWeekTotal, renderActivityLog, refreshAll, renderStorageMeter];
+  redraws.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
+  try {
+    document.getElementById('commissionRateInput').value = commissionRatePercent;
+    if (document.getElementById('viewRevenue').classList.contains('active')) renderRevenueTab();
+  } catch (e) { console.error(e); }
+}
+function storageUsedChars() {
+  let n = 0;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    n += k.length + (localStorage.getItem(k) || '').length;
+  }
+  return n;
+}
+function renderStorageMeter() {
+  const el = document.getElementById('storageMeter');
+  if (!el) return;
+  const used = storageUsedChars();
+  const pct = Math.round(used / STORAGE_LIMIT_CHARS * 100);
+  const warn = pct >= 80;
+  el.textContent = `Storage used on this phone: ${(used / 1e6).toFixed(1)} MB of about 5 MB (${pct}%)` +
+    (warn ? ' — nearly full. Export a backup now.' : '');
+  el.style.color = warn ? '#C62828' : '';
+  el.style.fontWeight = warn ? '700' : '';
+}
+
 // ── CONSTANTS ────────────────────────────────────────────────────────────────
 const STORAGE_KEY    = 'ewenesu_entries';
 const STAFF_KEY       = 'ewenesu_staff';
@@ -1343,6 +1447,11 @@ const SERVICES = [
   { key: "interior_polish",  label: "Interior Polish",            icon: "✨", color: "#AD1457", presets: [500, 1000, 1500] },
   { key: "wheel_polish",     label: "Wheel Polish",               icon: "🔩", color: "#283593", presets: [300, 600, 900] },
 ];
+// Sales are stored without their empty ('') service amounts, which roughly
+// a third of each saved sale used to be. Every reader already treats a
+// missing amount the same as an empty one.
+const SERVICE_KEY_SET = new Set(SERVICES.map(s => s.key));
+function compactEntryField(k, v) { return (v === '' && SERVICE_KEY_SET.has(k)) ? undefined : v; }
 
 // Starter attendant list is empty — tap "+ Add" in the app to add real
 // names. The list is saved on the device so this only needs doing once.
@@ -1403,6 +1512,7 @@ commitHistory();
 ensureAttendantSalaryBackfill();
 ensureVehicleProfileBackfill();
 ensureExpenseCategoryAmountBackfill();
+trimWorkingLists();
 
 // ── INIT ─────────────────────────────────────────────────────────────────────
 applyLayoutMode(localStorage.getItem(LAYOUT_MODE_KEY) || 'phone');
@@ -1488,7 +1598,7 @@ function loadEntries() {
   catch { return []; }
 }
 function saveEntries() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+  persist(STORAGE_KEY, JSON.stringify(entries, compactEntryField));
 }
 function loadStaff() {
   try {
@@ -1497,14 +1607,14 @@ function loadStaff() {
   } catch { return [...DEFAULT_STAFF]; }
 }
 function saveStaff() {
-  localStorage.setItem(STAFF_KEY, JSON.stringify(staff));
+  persist(STAFF_KEY, JSON.stringify(staff));
 }
 function loadHiddenStaff() {
   try { const h = JSON.parse(localStorage.getItem(HIDDEN_STAFF_KEY)); return Array.isArray(h) ? h : []; }
   catch (e) { return []; }
 }
 function saveHiddenStaff() {
-  localStorage.setItem(HIDDEN_STAFF_KEY, JSON.stringify(hiddenStaff));
+  persist(HIDDEN_STAFF_KEY, JSON.stringify(hiddenStaff));
 }
 // ── ACTIVITY LOG ──────────────────────────────────────────────────────────────
 // Shape: [{ t: ms timestamp, cat, text, k?: merge key, from?: value before a run of edits }]
@@ -1514,8 +1624,9 @@ function loadActivityLog() {
 }
 function saveActivityLog() {
   if (activityLog.length > ACTIVITY_LOG_MAX) activityLog = activityLog.slice(-ACTIVITY_LOG_MAX);
-  // Logging must never get in the way of the change it's recording.
-  try { localStorage.setItem(ACTIVITY_LOG_KEY, JSON.stringify(activityLog)); } catch (e) {}
+  // Goes through persist() like every other write: if storage is full, the
+  // whole tap (the change and its log line) is undone together.
+  persist(ACTIVITY_LOG_KEY, JSON.stringify(activityLog));
 }
 function fmtVT(n) { return 'VT ' + (Number(n) || 0).toLocaleString(); }
 function logActivity(cat, text) {
@@ -1588,7 +1699,7 @@ function loadExpenseCategories() {
   } catch { return [...EXPENSE_PRESETS]; }
 }
 function saveExpenseCategories() {
-  localStorage.setItem(EXPENSE_CATEGORIES_KEY, JSON.stringify(expenseCategories));
+  persist(EXPENSE_CATEGORIES_KEY, JSON.stringify(expenseCategories));
 }
 function loadExpenseCategoryAmounts() {
   try {
@@ -1597,7 +1708,7 @@ function loadExpenseCategoryAmounts() {
   } catch { return {}; }
 }
 function saveExpenseCategoryAmounts() {
-  localStorage.setItem(EXPENSE_CATEGORY_AMOUNTS_KEY, JSON.stringify(expenseCategoryAmounts));
+  persist(EXPENSE_CATEGORY_AMOUNTS_KEY, JSON.stringify(expenseCategoryAmounts));
 }
 function loadAttendantSalaries() {
   try {
@@ -1606,7 +1717,7 @@ function loadAttendantSalaries() {
   } catch { return {}; }
 }
 function saveAttendantSalaries() {
-  localStorage.setItem(STAFF_SALARY_KEY, JSON.stringify(attendantSalaries));
+  persist(STAFF_SALARY_KEY, JSON.stringify(attendantSalaries));
 }
 function loadVehicleProfiles() {
   try {
@@ -1615,7 +1726,7 @@ function loadVehicleProfiles() {
   } catch { return {}; }
 }
 function saveVehicleProfiles() {
-  localStorage.setItem(VEHICLE_PROFILE_KEY, JSON.stringify(vehicleProfiles));
+  persist(VEHICLE_PROFILE_KEY, JSON.stringify(vehicleProfiles));
 }
 function loadCommissionRate() {
   const raw = localStorage.getItem(COMMISSION_RATE_KEY);
@@ -1623,7 +1734,7 @@ function loadCommissionRate() {
   return (raw !== null && !isNaN(num) && num >= 0) ? num : DEFAULT_COMMISSION_PERCENT;
 }
 function saveCommissionRate() {
-  localStorage.setItem(COMMISSION_RATE_KEY, String(commissionRatePercent));
+  persist(COMMISSION_RATE_KEY, String(commissionRatePercent));
 }
 function updateCommissionRate(value) {
   const num = parseFloat(value);
@@ -1684,14 +1795,14 @@ function loadAttendance() {
   } catch { return {}; }
 }
 function saveAttendance() {
-  localStorage.setItem(ATTENDANCE_KEY, JSON.stringify(attendance));
+  persist(ATTENDANCE_KEY, JSON.stringify(attendance));
 }
 function loadExpenses() {
   try { return JSON.parse(localStorage.getItem(EXPENSES_KEY)) || []; }
   catch { return []; }
 }
 function saveExpenses() {
-  localStorage.setItem(EXPENSES_KEY, JSON.stringify(expenses));
+  persist(EXPENSES_KEY, JSON.stringify(expenses));
 }
 
 // ── REVENUE LOG (permanent, never cleared by weekly download) ────────────────
@@ -1703,7 +1814,7 @@ function loadRevenueLog() {
   } catch { return null; }
 }
 function saveRevenueLog() {
-  localStorage.setItem(REVENUE_LOG_KEY, JSON.stringify(revenueLog));
+  persist(REVENUE_LOG_KEY, JSON.stringify(revenueLog));
 }
 
 // One-time backfill: if this device has never had a revenue log before,
@@ -1761,7 +1872,7 @@ function loadHistoryEntries() {
   catch { return []; }
 }
 function saveHistoryEntries() {
-  localStorage.setItem(HISTORY_ENTRIES_KEY, JSON.stringify(historyEntries));
+  persist(HISTORY_ENTRIES_KEY, JSON.stringify(historyEntries, compactEntryField));
 }
 function loadHistoryAttendance() {
   try {
@@ -1770,14 +1881,14 @@ function loadHistoryAttendance() {
   } catch { return {}; }
 }
 function saveHistoryAttendance() {
-  localStorage.setItem(HISTORY_ATTENDANCE_KEY, JSON.stringify(historyAttendance));
+  persist(HISTORY_ATTENDANCE_KEY, JSON.stringify(historyAttendance));
 }
 function loadHistoryExpenses() {
   try { return JSON.parse(localStorage.getItem(HISTORY_EXPENSES_KEY)) || []; }
   catch { return []; }
 }
 function saveHistoryExpenses() {
-  localStorage.setItem(HISTORY_EXPENSES_KEY, JSON.stringify(historyExpenses));
+  persist(HISTORY_EXPENSES_KEY, JSON.stringify(historyExpenses));
 }
 
 // One-time backfill: if history has never run before on this device, seed it
@@ -1809,6 +1920,27 @@ function pruneOldHistory() {
   Object.keys(historyAttendance).forEach(date => {
     if (date < cutoffStr) delete historyAttendance[date];
   });
+}
+
+// The working lists (entries / expenses / attendance) keep this month and
+// last month. Anything older that is already safely in full history is
+// dropped from the working list — history keeps it, and reports, search,
+// edit and delete all work from history — so records aren't stored twice
+// forever. Anything that is NOT in history is left alone, so nothing is lost.
+function trimWorkingLists() {
+  const today = new Date(todayStr() + 'T00:00:00');
+  const cutoff = toLocalDateStr(new Date(today.getFullYear(), today.getMonth() - 1, 1));
+  const histEntryIds = new Set(historyEntries.map(e => e.id));
+  const keptEntries = entries.filter(e => !(e.date < cutoff && histEntryIds.has(e.id)));
+  if (keptEntries.length !== entries.length) { entries = keptEntries; saveEntries(); }
+  const histExpenseIds = new Set(historyExpenses.map(e => e.id));
+  const keptExpenses = expenses.filter(e => !(e.date < cutoff && histExpenseIds.has(e.id)));
+  if (keptExpenses.length !== expenses.length) { expenses = keptExpenses; saveExpenses(); }
+  let attChanged = false;
+  Object.keys(attendance).forEach(date => {
+    if (date < cutoff && historyAttendance[date]) { delete attendance[date]; attChanged = true; }
+  });
+  if (attChanged) saveAttendance();
 }
 
 function commitHistory() {
@@ -1865,7 +1997,7 @@ function applyLayoutMode(mode) {
 }
 function toggleLayoutMode() {
   const newMode = document.body.classList.contains('tablet-mode') ? 'phone' : 'tablet';
-  localStorage.setItem(LAYOUT_MODE_KEY, newMode);
+  persist(LAYOUT_MODE_KEY, newMode);
   applyLayoutMode(newMode);
 }
 
@@ -1879,7 +2011,7 @@ function applySunMode(on) {
 }
 function toggleSunMode() {
   const on = !document.body.classList.contains('sun-mode');
-  localStorage.setItem(SUN_MODE_KEY, on ? 'on' : 'off');
+  persist(SUN_MODE_KEY, on ? 'on' : 'off');
   applySunMode(on);
 }
 
@@ -1898,7 +2030,7 @@ function checkYearEndReminder() {
   dot.classList.toggle('hidden', !shouldShow);
 }
 function dismissYearEndReminder() {
-  localStorage.setItem('ewenesu_yearend_dismissed_' + new Date().getFullYear(), '1');
+  persist('ewenesu_yearend_dismissed_' + new Date().getFullYear(), '1');
   checkYearEndReminder();
 }
 
@@ -1939,7 +2071,7 @@ function checkBackupReminder() {
   dot.classList.toggle('hidden', !shouldShow);
 }
 function dismissBackupReminder() {
-  localStorage.setItem(BACKUP_DISMISS_KEY, new Date().toISOString());
+  persist(BACKUP_DISMISS_KEY, new Date().toISOString());
   checkBackupReminder();
 }
 function shortDate(dateStr) { return dateStr.slice(2); } // '2026-07-14' -> '26-07-14'
@@ -3047,11 +3179,13 @@ function clearExpenseDateFilter() {
 
 function deleteEntry(id) {
   const idx = entries.findIndex(e => e.id === id);
-  if (idx === -1) return;
-  const removed = entries[idx];
+  // Older entries live only in history once they leave the working list —
+  // they can still be deleted, same as expenses.
+  const removed = idx !== -1 ? entries[idx] : historyEntries.find(e => e.id === id);
+  if (!removed) return;
   if (blockIfLocked(removed.date)) return;
 
-  entries.splice(idx, 1);
+  if (idx !== -1) entries.splice(idx, 1);
   saveEntries();
   removeEntryFromRevenueLog(removed);
   saveRevenueLog();
@@ -3063,8 +3197,7 @@ function deleteEntry(id) {
   if (document.getElementById('viewRevenue').classList.contains('active')) renderRevenueTab();
 
   showUndoToast('Entry deleted', () => {
-    const insertAt = Math.min(idx, entries.length);
-    entries.splice(insertAt, 0, removed);
+    if (idx !== -1) entries.splice(Math.min(idx, entries.length), 0, removed);
     saveEntries();
     addEntryToRevenueLog(removed);
     saveRevenueLog();
@@ -3148,7 +3281,6 @@ function renderEntryList() {
   // history, not just this month's pending entries — that's the point of
   // keeping it.
   if (salesSearchTerm || salesDateFilter) {
-    const pendingIds = new Set(entries.map(e => e.id));
     let matches = historyEntries.slice();
     if (salesSearchTerm) matches = matches.filter(e => (e.plate || '').toUpperCase().includes(salesSearchTerm));
     if (salesDateFilter) matches = matches.filter(e => e.date === salesDateFilter);
@@ -3165,7 +3297,7 @@ function renderEntryList() {
 
     list.innerHTML = matches.length === 0
       ? `<p style="font-size:13px;color:var(--text3);text-align:center;padding:16px 0;">${noMatchMsg}</p>`
-      : matches.map(e => renderEntryCard(e, pendingIds.has(e.id))).join('');
+      : matches.map(e => renderEntryCard(e, true)).join('');
     return;
   }
 
@@ -3258,12 +3390,12 @@ function loadPaidWeeks() {
   try { const w = JSON.parse(localStorage.getItem(PAID_WEEKS_KEY)); return Array.isArray(w) ? w : []; }
   catch (e) { return []; }
 }
-function savePaidWeeks() { localStorage.setItem(PAID_WEEKS_KEY, JSON.stringify(paidWeeks)); }
+function savePaidWeeks() { persist(PAID_WEEKS_KEY, JSON.stringify(paidWeeks)); }
 function loadPaidWeekLog() {
   try { const l = JSON.parse(localStorage.getItem(PAID_WEEK_LOG_KEY)); return Array.isArray(l) ? l : []; }
   catch (e) { return []; }
 }
-function savePaidWeekLog() { localStorage.setItem(PAID_WEEK_LOG_KEY, JSON.stringify(paidWeekLog)); }
+function savePaidWeekLog() { persist(PAID_WEEK_LOG_KEY, JSON.stringify(paidWeekLog)); }
 
 function findPaidWeekLock(date) {
   return paidWeeks.find(w => date >= w.from && date <= w.to) || null;
@@ -3442,8 +3574,9 @@ function confirmWeekUnlock() {
     locks.forEach(w => logActivity('week', `Paid week reopened for editing — ${w.from} → ${w.to}. Reason: ${reason}`));
     closeWeekUnlock();
     refreshLockedViews();
-  }).catch(() => {
+  }).catch(err => {
     goBtn.disabled = false;
+    if (err && err.storageFull) { closeWeekUnlock(); return; } // already explained; week stays locked
     showWkUnlockMsg('Could not check the PIN. Try again.');
   });
 }
@@ -3830,6 +3963,7 @@ function switchView(v) {
     renderRangeStats();
     checkYearEndReminder();
     checkBackupReminder();
+    renderStorageMeter();
   }
 }
 
@@ -4073,14 +4207,15 @@ function val(v) {
 // profiles, commission rate, layout preference, all of it — by dumping
 // every localStorage key this app uses. This is what makes it a genuine
 // "move to a new device" file, not just a partial data backup.
-function exportBackup() {
+function collectAppData() {
   const dump = {};
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
     if (key && key.startsWith('ewenesu_')) dump[key] = localStorage.getItem(key);
   }
-  if (Object.keys(dump).length === 0) { alert('No data to back up yet.'); return; }
-
+  return dump;
+}
+function downloadBackupFile(dump, filename) {
   const backup = {
     app: 'Ewenesu Car Wash Register',
     backup_format: 1,
@@ -4091,20 +4226,38 @@ function exportBackup() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `Ewenesu_CarWash_FullBackup_${todayStr()}.json`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
-  localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString());
-  logActivity('backup', 'Full backup exported');
+function exportBackup() {
+  const dump = collectAppData();
+  if (Object.keys(dump).length === 0) { alert('No data to back up yet.'); return; }
+  downloadBackupFile(dump, `Ewenesu_CarWash_FullBackup_${todayStr()}.json`);
+
+  // The file is already downloaded. Recording the backup date must not get
+  // in its way, even when the phone is full (that's exactly when it's used).
+  storageQuiet = true;
+  try {
+    persist(LAST_BACKUP_KEY, new Date().toISOString());
+    logActivity('backup', 'Full backup exported');
+  } catch (e) {
+    if (!e.storageFull) throw e;
+  } finally {
+    storageQuiet = false;
+  }
   checkBackupReminder();
+  renderStorageMeter();
 }
 
 // Restores a backup produced by exportBackup() above — used to move all
 // data from one phone/tablet to another. Replaces everything currently on
-// this device, so it asks for confirmation first.
+// this device. Safe: the file is checked first, a safety copy of this
+// device's data is downloaded, and if writing the backup fails part-way
+// (e.g. not enough space) this device's own data is put back untouched.
 function handleImportBackup(event) {
   const file = event.target.files[0];
   if (!file) return;
@@ -4115,32 +4268,55 @@ function handleImportBackup(event) {
     catch { alert('That file could not be read — make sure you picked the right backup .json file.'); event.target.value = ''; return; }
 
     const data = parsed && parsed.data;
-    if (!data || typeof data !== 'object' || Object.keys(data).length === 0) {
-      alert("That file doesn't look like an Ewenesu Car Wash backup.");
+    const keys = (parsed && parsed.app === 'Ewenesu Car Wash Register' && data && typeof data === 'object' && !Array.isArray(data))
+      ? Object.keys(data).filter(k => k.startsWith('ewenesu_') && typeof data[k] === 'string')
+      : [];
+    if (keys.length === 0) {
+      alert("That file doesn't look like an Ewenesu Car Wash backup. Nothing was changed.");
       event.target.value = '';
       return;
     }
 
     const when = parsed.exported_at ? new Date(parsed.exported_at).toLocaleString() : 'an unknown time';
+    const current = collectAppData();
+    const hasCurrent = Object.keys(current).length > 0;
     const ok = confirm(
-      `This backup was exported ${when} and contains ${Object.keys(data).length} data item(s).\n\n` +
-      `Importing will REPLACE all sales, attendance, expenses, history, and settings currently on THIS device with the backup. This cannot be undone.\n\n` +
-      `Continue?`
+      `This backup was exported ${when} and contains ${keys.length} data item(s).\n\n` +
+      `Importing will REPLACE all sales, attendance, expenses, history, and settings currently on THIS device with the backup.` +
+      (hasCurrent ? `\n\nA safety copy of this device's current data will be downloaded first, so it can be brought back if needed.` : '') +
+      `\n\nContinue?`
     );
     if (!ok) { event.target.value = ''; return; }
 
-    // Clear this device's existing app data first, then write the backup in.
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith('ewenesu_')) localStorage.removeItem(key);
+    if (hasCurrent) downloadBackupFile(current, `Ewenesu_CarWash_BeforeImport_${todayStr()}.json`);
+
+    const clearAppData = () => {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('ewenesu_')) localStorage.removeItem(key);
+      }
+    };
+    try {
+      clearAppData();
+      keys.forEach(key => localStorage.setItem(key, data[key]));
+    } catch (err) {
+      // Put back exactly what this device had before. It fitted before, so it fits again.
+      clearAppData();
+      Object.entries(current).forEach(([k, v]) => { try { localStorage.setItem(k, v); } catch (e) {} });
+      alert((isQuotaError(err)
+        ? 'Import failed — the backup is too big for the space left on this phone.'
+        : 'Import failed — ' + err.message + '.') +
+        "\n\nNothing was changed: this device's own data has been put back.");
+      event.target.value = '';
+      return;
     }
-    Object.entries(data).forEach(([key, value]) => {
-      if (key.startsWith('ewenesu_')) localStorage.setItem(key, value);
-    });
+
     // The backup's own activity log just replaced this device's — note the import on top of it.
-    activityLog = loadActivityLog();
-    activityLog.push({ t: Date.now(), cat: 'backup', text: `Backup imported (exported ${when}) — replaced all data on this device` });
-    saveActivityLog();
+    try {
+      const log = loadActivityLog();
+      log.push({ t: Date.now(), cat: 'backup', text: `Backup imported (exported ${when}) — replaced all data on this device` });
+      localStorage.setItem(ACTIVITY_LOG_KEY, JSON.stringify(log.slice(-ACTIVITY_LOG_MAX)));
+    } catch (e) {} // the data itself is in; a missing log line must not undo it
 
     alert('Import complete! The app will now reload with the transferred data.');
     location.reload();
@@ -4945,7 +5121,9 @@ function renderMonthlyPerformancePDF(month, a) {
 }
 
 // ── BOOT ───────────────────────────────────────────────────────────────────────
+storageBooting = false; // from here on a failed save undoes the tap and says so
 refreshAll();
+renderStorageMeter();
 
 
 </script>

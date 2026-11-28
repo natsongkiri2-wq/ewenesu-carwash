@@ -1,13 +1,25 @@
 # Handoff — Ewenesu Car Wash Register
 
-Last updated: 13 Nov 2026. Read this before changing anything.
+Last updated: 28 Nov 2026. Read this before changing anything.
 
 ## Where things stand
 
 - Live at https://natsongkiri2-wq.github.io/ewenesu-carwash/ (GitHub Pages, deploys from `main`).
 - Owner: Frank (GitHub `natsongkiri2-wq`). Used daily on a phone at the wash bay, offline.
-- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v10`.
+- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v11`.
 - Everything below is deployed. Nothing is half-built.
+
+### Added on 28 Nov 2026 (from the 28 Nov audit — the three "must fix" items)
+
+| Change | Entry points in `index.html` |
+|---|---|
+| Safe saves: every write goes through `persist()`. If the phone's storage is full, all writes from that tap are undone, memory is reloaded from storage, a popup + red banner say the change was NOT saved. A failure during start-up never stops the script. | `persist`, `handleStorageFull`, `reloadAppState` (top of main script, `var`s on purpose) |
+| Safe import: file must have `app: 'Ewenesu Car Wash Register'`; a safety copy of current data downloads first; if writing fails part-way the device's own data is put back. | `handleImportBackup`, `collectAppData`, `downloadBackupFile` |
+| Less storage: working lists keep this month + last month only (older records that are in history are dropped from the working list at start-up); empty service amounts are no longer stored. One year at 25 cars/day went from ~5.3M to ~2.3M characters. | `trimWorkingLists`, `compactEntryField` |
+| Storage meter on Reports (under the Import button). | `renderStorageMeter` |
+| Sales entries that are only in history (older than last month) can now be deleted too, same as expenses. | `deleteEntry` |
+
+Not yet confirmed by Frank on the phone.
 
 ### Added on 13 Nov 2026
 
@@ -34,7 +46,8 @@ Main script order matters: **constants → state (`let …`) → init/boot calls
 
 - Any `let`/`const` that a boot-time render touches must sit in the constants/state block at the top. Putting it lower causes a silent crash that kills the rest of boot (blank tabs). This has happened more than once.
 - `refreshAll()` is the central re-render hook for the Reports tab.
-- Data has two layers: **pending** (`entries`, `expenses`, `attendance`) and **permanent history** (`historyEntries`, `historyExpenses`, `historyAttendance`). Every change writes both; reports read history. History older than about a year is pruned.
+- Data has two layers: **pending / working list** (`entries`, `expenses`, `attendance`) and **permanent history** (`historyEntries`, `historyExpenses`, `historyAttendance`). Every change writes both; reports read history. The working list is trimmed to this month + last month at start-up (`trimWorkingLists`); history older than about a year is pruned. Edit/delete must work for history-only records.
+- **Never call `localStorage.setItem` directly for app data — use `persist(key, string)`.** It is what makes a full phone undo the whole tap instead of half-saving. (The login IIFE and the import keep their own handling.)
 - The login/PIN screen is a self-contained IIFE at the top of the script. Its only export is `window.lkVerifyPin(pin)`.
 
 ## Storage (localStorage)
@@ -103,4 +116,6 @@ The jsdom test scripts are not stored in this repo; they are rewritten per sessi
 ## Open items
 
 - Phone confirmation of the 13 Nov features (see top).
+- Phone confirmation of the 28 Nov changes.
+- Remaining audit items (see the audit doc): commission rate history, outstanding total netting overpayments, debts dropping off after 365 days, escaping names/notes, `navigator.storage.persist()`.
 - Optional, only if Frank asks: separate owner PIN for week unlock and unhide; CSV export of the activity log; lock indicator on entry cards.

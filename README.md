@@ -28,5 +28,5 @@ Gross Sales − Tithe (10%) − Commission (editable %, on sales after tithe) �
 
 - Two files: `index.html` (the whole app) and `sw.js` (offline cache).
 - All data is stored in the device's `localStorage` under keys starting with `ewenesu_`; there is no server. Use **Export Full Backup** regularly.
-- **Every deploy must bump `CACHE_NAME` in `sw.js`** (currently `ewenesu-carwash-v10`), otherwise devices keep the old version. After a deploy, close and reopen the app.
+- **Every deploy must bump `CACHE_NAME` in `sw.js`** (currently `ewenesu-carwash-v11`), otherwise devices keep the old version. After a deploy, close and reopen the app.
 - Dates use the device's local calendar date (never `toISOString()`), so early-morning entries land on the right day in Vanuatu time.
