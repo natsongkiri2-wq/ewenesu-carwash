@@ -1,6 +1,6 @@
 # Handoff — Ewenesu Car Wash Register
 
-Last updated: 28 Nov 2026. Read this before changing anything.
+Last updated: 29 Nov 2026. Read this before changing anything.
 
 ## Where things stand
 
@@ -8,118 +8,113 @@ Last updated: 28 Nov 2026. Read this before changing anything.
 - Owner: Frank (GitHub `natsongkiri2-wq`). Used daily on a phone at the wash bay, offline.
 - `main` is the source of truth. Service worker cache is `ewenesu-carwash-v13`.
 - Everything below is deployed. Nothing is half-built.
+- **Nothing from 13 Nov or 28 Nov has been confirmed by Frank on the phone yet.** If he reports something odd, start with the most recent changes.
 
-### Added on 28 Nov 2026, third push (audit medium items)
+## 28 Nov 2026 audit and fixes
 
-| Change | Entry points in `index.html` / `sw.js` |
+A full audit was done on 28 Nov 2026 (Claude doc: "Ewenesu Car Wash Register — App Audit (28 Nov 2026)", https://claude.ai/artifact/PRx7ym5xgbqKh3dtWaefvR). All "must fix", high and medium items were fixed the same day in three pushes (`0a101b1`, `07334b7`, `0e80d68`):
+
+| Change | Entry points (`index.html` unless noted) |
 |---|---|
-| Auto bonus follows the car count: adding, editing, deleting or undoing a sale moves the bonus of everyone present whose bonus is still at the automatic figure (hand-typed bonuses are left alone; paid weeks skipped). Logged. | `autoBonusSnapshot`, `syncAutoBonus` (called in `handleSave`, `deleteEntry` + undo) |
-| Owner PIN (optional, off until Frank sets it on Reports → Owner PIN). When set, reopening a paid week, removing an attendant and importing data need it instead of the app PIN. Setting it needs the app PIN; changing needs the current Owner PIN; forgotten → reset with the app's recovery code. 5 wrong → 30 s wait. Key `ewenesu_owner_pin` = `{salt, hash}` (in backups). | `ownerGate`, `askPin`, `setupOwnerPin`, `resetOwnerPinWithRecovery`, `verifyOwnerPin`; login IIFE now also exports `lkHash`, `lkRandSalt`, `lkVerifyRecovery` |
+| **Safe saves.** Every app write goes through `persist()`. If storage is full, all writes from that tap are undone, memory is reloaded from storage, and a popup + red banner say the change was NOT saved. A failure during start-up never stops the script. | `persist`, `handleStorageFull`, `reloadAppState` (top of main script, `var`s on purpose) |
+| **Safe import.** File must have `app: 'Ewenesu Car Wash Register'`; a safety copy of current data downloads first; if writing fails part-way the device's own data is put back. Needs the Owner PIN when one is set. | `handleImportBackup`, `importBackupData`, `collectAppData`, `downloadBackupFile` |
+| **Less storage.** Working lists keep this month + last month only (older records already in history are dropped from the working list at start-up); empty service amounts are not stored. One year at 25 cars/day: ~5.3M → ~2.3M characters. Storage meter on Reports. | `trimWorkingLists`, `compactEntryField`, `renderStorageMeter` |
+| History-only sales (older than last month) can be edited and deleted. | `deleteEntry`, `renderEntryList` |
+| **Commission rate history.** A rate change applies from today on (tomorrow if today is in a paid week); earlier dates keep their rate. All totals, Excel and PDF use each sale's own date's rate; a mixed range is labelled e.g. "Commission (10% / 20%)". Paid weeks with a stored numeric `commissionRate` keep it. | `commissionRateOn`, `computeCommission`, `updateCommissionRate` |
+| **Outstanding** (Revenue tab, PDF) adds up what each sale owes; overpayments no longer cancel debts. | `amountOwed`, `renderRevenueTab`, `analyzeMonthlyPerformance` |
+| **Unpaid sales are never pruned** from history, however old; one that had already dropped out is put back from the working list. | `pruneOldHistory` |
+| **Escaping.** All names, plates, notes, categories and dates shown in the page go through `escHtml`; `escapeAttr` escapes for JS-inside-attribute (quotes, backslashes, `< > &`). | `escHtml`, `escapeAttr` |
+| Asks the browser to keep the data (`navigator.storage.persist()`); result shown on the storage meter. | end of boot |
+| **Auto bonus follows the car count.** Adding, editing, deleting or undoing a sale moves the bonus of everyone present whose bonus is still at the automatic figure. Hand-typed bonuses are left alone; paid weeks skipped. Logged. | `autoBonusSnapshot`, `syncAutoBonus` |
+| **Owner PIN** (optional, off until Frank sets it on Reports → Owner PIN). When set, reopening a paid week, removing an attendant and importing need it instead of the app PIN. Setting needs the app PIN; changing needs the current Owner PIN; forgotten → reset with the app's recovery code. Must differ from the app PIN. 5 wrong → 30 s wait. | `ownerGate`, `askPin`, `setupOwnerPin`, `resetOwnerPinWithRecovery`, `verifyOwnerPin`, `renderOwnerPinCard` |
 | Editing a salary only changes the person's default when it's their most recent day. | `hasLaterAttendance`, `updateAttPay` |
-| Quick-add expense with no amount on file asks for the amount instead of saving VT 0. | `toggleQuickExpense` |
+| Quick-add expense with no amount on file asks for it instead of saving VT 0. | `toggleQuickExpense` |
 | Excel keeps plates like 02408 as text (plain numbers stay numbers). | `buildAndDownload` |
-| Activity log keeps 8,000 lines (was 3,000) and can be downloaded as CSV. | `ACTIVITY_LOG_MAX`, `downloadActivityLogCSV` |
-| Green "New version ready — tap to update" bar after a deploy; update check whenever the app comes back on screen. SW: app page network-first with a 3 s limit (then the saved copy); CDN files cached one by one so one failure can't block an update. | SW registration block; `sw.js` |
+| Activity log keeps 8,000 lines (was 3,000) and downloads as CSV. | `ACTIVITY_LOG_MAX`, `downloadActivityLogCSV` |
+| **Update bar.** Green "New version ready — tap to update" after a deploy (not on first install); update check whenever the app comes back on screen. | SW registration block |
+| **Service worker.** App page network-first with a 3 s limit, then the saved copy. CDN files cached one by one so one failure can't block an update. | `sw.js` |
 
-**Rule:** any new code that adds, edits or deletes sales must take `autoBonusSnapshot(date…)` before and call `syncAutoBonus(snap)` after. Any new owner-only action goes through `ownerGate(action)`.
+## Earlier features (13 Nov 2026)
 
-### Added on 28 Nov 2026, second push (audit high-priority items)
-
-| Change | Entry points in `index.html` |
-|---|---|
-| Commission rate history: a rate change applies from today on (tomorrow if today is in a paid week); earlier dates keep their rate. All totals, Excel and PDF use each sale's own date's rate; a mixed range is labelled e.g. "Commission (10% / 20%)". Paid weeks with a stored `commissionRate` keep it. New key `ewenesu_commission_rate_history` = `[{from, percent}]` (first `from` is ''). | `commissionRateOn`, `computeCommission`, `updateCommissionRate` |
-| Outstanding (Revenue tab, PDF) adds up what each sale owes; overpayments no longer cancel debts. | `amountOwed`, `renderRevenueTab`, `analyzeMonthlyPerformance` |
-| Unpaid sales are never pruned from history, however old; an unpaid sale that had already dropped out is put back from the working list. | `pruneOldHistory` |
-| All names, plates, notes, categories and dates are HTML-escaped; `escapeAttr` now escapes for JS-in-attribute (quotes, backslashes, < > &). | `escHtml`, `escapeAttr` |
-| Asks the browser to keep the app's data (`navigator.storage.persist()`); result shown on the storage meter. | end of boot, `renderStorageMeter` |
-
-**Rule:** any new commission figure must use `computeCommission(entries, netAfterTithe)`, never `commissionRatePercent` directly. Any user text put into `innerHTML` must go through `escHtml`; any value inside `onclick="…('…')"` through `escapeAttr`.
-
-### Added on 28 Nov 2026 (from the 28 Nov audit — the three "must fix" items)
-
-| Change | Entry points in `index.html` |
-|---|---|
-| Safe saves: every write goes through `persist()`. If the phone's storage is full, all writes from that tap are undone, memory is reloaded from storage, a popup + red banner say the change was NOT saved. A failure during start-up never stops the script. | `persist`, `handleStorageFull`, `reloadAppState` (top of main script, `var`s on purpose) |
-| Safe import: file must have `app: 'Ewenesu Car Wash Register'`; a safety copy of current data downloads first; if writing fails part-way the device's own data is put back. | `handleImportBackup`, `collectAppData`, `downloadBackupFile` |
-| Less storage: working lists keep this month + last month only (older records that are in history are dropped from the working list at start-up); empty service amounts are no longer stored. One year at 25 cars/day went from ~5.3M to ~2.3M characters. | `trimWorkingLists`, `compactEntryField` |
-| Storage meter on Reports (under the Import button). | `renderStorageMeter` |
-| Sales entries that are only in history (older than last month) can now be deleted too, same as expenses. | `deleteEntry` |
-
-Not yet confirmed by Frank on the phone.
-
-### Added on 13 Nov 2026
-
-| Feature | Where | Entry points in `index.html` |
+| Feature | Where | Entry points |
 |---|---|---|
 | This Week All Paid (locks a date range) | Reports → Check a Week | `handleMarkWeekPaid`, `isDateLocked`, `blockIfLocked` |
-| Edit Week (special access: app PIN + reason) | same card | `openWeekUnlock`, `confirmWeekUnlock`, `window.lkVerifyPin` |
+| Edit Week (special access: reason + Owner PIN, or app PIN if none set) | same card | `openWeekUnlock`, `confirmWeekUnlock` |
 | Edit attendant name | Attendance row → Edit | `renameAttendant` |
 | Hide / Unhide attendant | Attendance row → Hide; "Hidden attendants" chip | `hideAttendant`, `unhideAttendant`, `renderHiddenStaffList` |
-| Activity Log | Reports, above the download buttons | `logActivity`, `logAmountChange`, `renderActivityLog` |
-
-These were tested with jsdom scripts only. **Not yet confirmed by Frank on the phone** — if he reports something odd, start there.
+| Activity Log | Reports | `logActivity`, `logAmountChange`, `renderActivityLog` |
 
 ## Files
 
-- `index.html` — the whole app (~4,950 lines): CSS, HTML for five tabs, one login IIFE, then one main script.
+- `index.html` — the whole app (~5,500 lines): CSS, HTML for five tabs, one login IIFE, then one main script.
 - `sw.js` — offline cache. `CACHE_NAME` must be bumped on every deploy.
 - `manifest.json`, icons — PWA shell.
-- `ewenesu-carwash-pwa.zip` — old bundle, not used by the app.
+- `ewenesu-carwash-pwa.zip` — old May bundle, not used by the app.
 
 ## How the code is laid out
 
-Main script order matters: **constants → state (`let …`) → init/boot calls → functions**.
+Main script order matters: **safe-storage `var`s → constants → state (`let …`) → init/boot calls → functions → BOOT**.
 
-- Any `let`/`const` that a boot-time render touches must sit in the constants/state block at the top. Putting it lower causes a silent crash that kills the rest of boot (blank tabs). This has happened more than once.
+- Any `let`/`const` that a boot-time render or write touches must sit in the constants/state block at the top. Putting it lower causes a silent crash that kills the rest of boot (blank tabs). This has happened more than once.
+- `storageBooting` is `true` until the BOOT section; while it is, a failed write only shows the banner and never throws.
 - `refreshAll()` is the central re-render hook for the Reports tab.
-- Data has two layers: **pending / working list** (`entries`, `expenses`, `attendance`) and **permanent history** (`historyEntries`, `historyExpenses`, `historyAttendance`). Every change writes both; reports read history. The working list is trimmed to this month + last month at start-up (`trimWorkingLists`); history older than about a year is pruned. Edit/delete must work for history-only records.
-- **Never call `localStorage.setItem` directly for app data — use `persist(key, string)`.** It is what makes a full phone undo the whole tap instead of half-saving. (The login IIFE and the import keep their own handling.)
-- The login/PIN screen is a self-contained IIFE at the top of the script. Its only export is `window.lkVerifyPin(pin)`.
+- Data has two layers: **working list** (`entries`, `expenses`, `attendance`) and **permanent history** (`historyEntries`, `historyExpenses`, `historyAttendance`). Every change writes both; reports read history. The working list is trimmed to this month + last month at start-up; paid history older than about a year is pruned (unpaid sales never are). Edit/delete must work for history-only records.
+- The login/PIN screen is a self-contained IIFE at the top of the script. It exports `window.lkVerifyPin(pin)`, `lkHash(salt, pin)`, `lkRandSalt()` and `lkVerifyRecovery(code)`.
+
+## Rules for any change
+
+- **Never call `localStorage.setItem` directly for app data — use `persist(key, string)`.** It is what makes a full phone undo the whole tap instead of half-saving. (Only the login IIFE and the import keep their own handling.)
+- Any function that adds, edits or deletes a sale, expense or attendance record must call `blockIfLocked(date)` first.
+- Any code that adds, edits or deletes sales must take `autoBonusSnapshot(date…)` before the change and call `syncAutoBonus(snap)` after.
+- Any commission figure must use `computeCommission(entries, netAfterTithe)`, never `commissionRatePercent` directly.
+- Any user text put into `innerHTML` must go through `escHtml`; any value inside `onclick="…('…')"` through `escapeAttr`; ids in handlers as `${Number(e.id)}`.
+- Any new owner-only action goes through `ownerGate(action)`.
+- Call `logActivity(category, text)` after any successful change; for inputs that save on every keystroke use `logAmountChange`.
+- New storage keys must use the `ewenesu_` prefix (that is what backups copy).
 
 ## Storage (localStorage)
-
-All app data uses the `ewenesu_` prefix, which is what Export/Import Full Backup copies. Any new key must use the prefix.
 
 - Sales: `ewenesu_entries`, `ewenesu_history_entries`, `ewenesu_revenue_log`, `ewenesu_vehicle_profiles`
 - Expenses: `ewenesu_expenses`, `ewenesu_history_expenses`, `ewenesu_expense_categories`, `ewenesu_expense_category_amounts`
 - Attendance: `ewenesu_attendance`, `ewenesu_history_attendance`, `ewenesu_staff`, `ewenesu_hidden_staff`, `ewenesu_attendant_salaries`
-- Paid weeks: `ewenesu_paid_weeks` (`[{id, from, to, lockedAt, commissionRate, totals}]`), `ewenesu_paid_week_log` (`[{from, to, lockedAt, unlockedAt, reason}]`)
-- Activity log: `ewenesu_activity_log` (`[{t, cat, text, k?, from?}]`, capped at 3,000)
-- Settings: `ewenesu_commission_rate_percent` (current rate), `ewenesu_commission_rate_history`, `ewenesu_layout_mode`, `ewenesu_sun_mode`, backup reminder timestamps
-- Owner PIN: `ewenesu_owner_pin` (`{salt, hash}`)
+- Paid weeks: `ewenesu_paid_weeks` (`[{id, from, to, lockedAt, commissionRate (number or null), totals}]`), `ewenesu_paid_week_log` (`[{from, to, lockedAt, unlockedAt, reason}]`)
+- Activity log: `ewenesu_activity_log` (`[{t, cat, text, k?, from?}]`, capped at 8,000)
+- Commission: `ewenesu_commission_rate_percent` (current rate), `ewenesu_commission_rate_history` (`[{from, percent}]`, first `from` is '')
+- Owner PIN: `ewenesu_owner_pin` (`{salt, hash}`; included in backups)
+- Other settings: `ewenesu_layout_mode`, `ewenesu_sun_mode`, backup reminder timestamps
 - Login (not in backups): `lk_auth`, `lk_auth_fail`
+- The phone's browser allows about 5M characters for the whole site.
 
 ## Business rules
 
 - Net = Gross Sales − Tithe (fixed 10%) − Commission (editable %, on sales after tithe) − Expenses − Salaries & Bonus.
 - Bonus: VT100 per vehicle from the 15th vehicle of the day, per attendant present.
 - One expense per category per day.
-- One shared 4-digit PIN for the whole app; auto-locks after 5 minutes idle.
+- One shared 4-digit app PIN; auto-locks after 5 minutes idle. Optional Owner PIN for owner-only actions.
 
-## Rules for the new features
+### Paid-week lock
 
-**Paid-week lock**
 - A date is locked if it falls inside any record in `ewenesu_paid_weeks`.
-- Every function that adds, edits or deletes a sale, expense or attendance record checks the lock first. **Any new function that changes those records must call `blockIfLocked(date)` too.**
 - Still allowed on locked dates: Add Payment (does not change sales or payout), renaming an attendant.
 - Locking through today blocks further entries for today until reopened; the confirm dialog warns about it.
-- Unlock uses the shared app PIN, so anyone with the PIN can unlock. Frank was offered a separate owner PIN and has not asked for it.
+- A commission rate change made on a locked day starts the next day.
 
-**Hide attendant**
-- Hidden names stay in `ewenesu_staff`; they are only filtered out of the daily list. They still show on dates where they have a record.
-- Remove is different: it deletes the person and their pending records (but never records inside a paid week).
+### Hide vs remove attendant
 
-**Activity log**
-- Call `logActivity(category, text)` after any successful change. For inputs that save on every keystroke, use `logAmountChange` so a run of typing becomes one line.
-- Read-only by design: no edit or clear in the UI.
+- Hidden names stay in `ewenesu_staff`; they are only filtered out of the daily list and still show on dates where they have a record.
+- Remove deletes the person and their pending records (never records inside a paid week), and needs the Owner PIN when set.
+
+### Activity log
+
+- Read-only by design: no edit or clear in the UI. Importing a backup replaces it with the backup's log (plus an "imported" line).
 - It cannot say who did something (one shared PIN).
 
 ## Known gotchas
 
 1. **Timezone** — never use `toISOString()` for dates. Use `todayStr()` / `toLocalDateStr()`. Vanuatu is UTC+11, so UTC dates put morning entries on the previous day.
-2. **Service worker** — forgetting to bump `CACHE_NAME` leaves phones on the old version. Since v13 a green "tap to update" bar appears after a deploy; closing and reopening still works too.
+2. **Service worker** — forgetting to bump `CACHE_NAME` leaves phones on the old version. Since v13 a green "tap to update" bar appears after a deploy.
 3. **Declaration order** — see "How the code is laid out".
-4. **Names in `onclick`** — attendant and category names are injected into inline handlers through `escapeAttr`. Keep using it.
+4. **Storage full** — `persist()` throws an error with `storageFull: true` to stop the rest of a tap; a global error listener keeps it out of the console. Don't swallow it in new code unless the tap must carry on (see `exportBackup`, which uses `storageQuiet`).
 
 ## Working with Frank
 
@@ -131,8 +126,8 @@ All app data uses the `ewenesu_` prefix, which is what Export/Import Full Backup
 ## Change checklist
 
 1. Start from current `main`, not an old copy.
-2. Make the targeted edit.
-3. Syntax-check the inline script (`new Function(...)` in Node).
+2. Make the targeted edit, following "Rules for any change".
+3. Syntax-check the inline scripts and `sw.js` (`new Function(...)` in Node).
 4. Boot the page in jsdom and confirm no errors.
 5. Run a test written for the feature, plus checks that existing features still work.
 6. Bump `CACHE_NAME` in `sw.js`.
@@ -142,8 +137,8 @@ The jsdom test scripts are not stored in this repo; they are rewritten per sessi
 
 ## Open items
 
-- Phone confirmation of the 13 Nov features (see top).
-- Phone confirmation of the 28 Nov changes.
-- All audit "must fix", high and medium items are done. Low items left: one-expense-per-category-per-day rule, 4-digit app PIN strength, PDF assumes weekends closed, manifest icon purpose, old zip in repo.
-- Bigger options from the audit, not started: cloud backup/sync (Supabase), attendant per car, end-of-day cash-up, Share backup button, CSV/multi-month P&L.
+- Phone confirmation of the 13 Nov and 28 Nov changes.
+- Frank to set his Owner PIN (Reports → Owner PIN).
+- Low audit items left: one-expense-per-category-per-day rule, 4-digit app PIN strength, PDF assumes weekends closed, manifest `"any maskable"` icon purpose, old zip in repo.
+- Bigger options from the audit, not started (only if Frank asks): cloud backup/sync (Supabase), attendant per car, end-of-day cash-up, Share backup button, CSV export and multi-month P&L.
 - Optional, only if Frank asks: lock indicator on entry cards.
