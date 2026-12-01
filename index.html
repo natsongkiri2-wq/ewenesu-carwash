@@ -5353,6 +5353,12 @@ function renderMonthlyPerformancePDF(month, a) {
       headStyles: { fillColor: GREEN, textColor: [255, 255, 255], fontStyle: 'bold' },
       alternateRowStyles: { fillColor: GREEN_PALE },
       columnStyles: colStyles || {},
+      // Line each heading up with its column's figures (columnStyles only covers body rows)
+      didParseCell: function (data) {
+        if (data.section === 'head' && colStyles && colStyles[data.column.index] && colStyles[data.column.index].halign) {
+          data.cell.styles.halign = colStyles[data.column.index].halign;
+        }
+      },
     });
     y = doc.lastAutoTable.finalY + 16;
   }
