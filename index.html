@@ -976,6 +976,10 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
           <div class="stat-label">Net</div>
           <div class="stat-val" id="rangeNet">VT 0</div>
         </div>
+        <div class="stat-box" style="grid-column:1/-1;">
+          <div class="stat-label">Total Cash</div>
+          <div class="stat-val" id="rangeTotalCash">VT 0</div>
+        </div>
       </div>
       <div id="paidWeekStatus" style="font-size:12px;line-height:1.5;color:var(--text2);margin-top:12px;"></div>
       <button type="button" class="btn-save" id="paidWeekBtn" style="margin-top:10px;" onclick="handleMarkWeekPaid()">✓ This Week All Paid</button>
@@ -3561,7 +3565,14 @@ function computeRangeTotals(from, to) {
   const salesAfterCommission = netAfterTithe - commission;
   const net = salesAfterCommission - exp - salaries;
 
-  return { sales, tithe, commission, exp, salaries, net, commissionLabel };
+  // Water + electricity expenses in the range (matched by category name,
+  // case-insensitive). Total Cash = Net + Expenses − Water & Electricity.
+  const utilities = historyExpenses
+    .filter(e => e.date >= from && e.date <= to && /water|electric/i.test(e.category || ''))
+    .reduce((a, e) => a + (Number(e.amount) || 0), 0);
+  const totalCash = net + exp - utilities;
+
+  return { sales, tithe, commission, exp, salaries, net, commissionLabel, utilities, totalCash };
 }
 
 function renderRangeStats() {
@@ -3583,6 +3594,11 @@ function renderRangeStats() {
   const netEl = document.getElementById('rangeNet');
   netEl.textContent = 'VT ' + r.net.toLocaleString();
   netEl.classList.toggle('negative', r.net < 0);
+  const cashEl = document.getElementById('rangeTotalCash');
+  if (cashEl) {
+    cashEl.textContent = 'VT ' + r.totalCash.toLocaleString();
+    cashEl.classList.toggle('negative', r.totalCash < 0);
+  }
   renderPaidWeekStatus();
 }
 
