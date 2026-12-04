@@ -34,6 +34,7 @@ Reports → Activity Log records every change (sales, payments, expenses, attend
 
 Gross Sales − Tithe (10%) − Commission (editable %, on sales after tithe) − Expenses − Salaries & Bonus = Net.
 
+- Reports → Check a Week also shows **Total Cash** = Net + Expenses − Water & Electricity for the From–To dates (water/electricity = expense categories whose name contains "water" or "electric").
 - A new commission rate applies from the day it's set; earlier dates and paid weeks keep the rate they had.
 - Outstanding is the sum of what each sale still owes — an overpayment on one car doesn't hide another car's debt.
 - Unpaid sales stay on Money Owed until paid, however old.
@@ -42,6 +43,6 @@ Gross Sales − Tithe (10%) − Commission (editable %, on sales after tithe) �
 
 - Two files: `index.html` (the whole app) and `sw.js` (offline cache). See `HANDOFF.md` before changing code.
 - All data is stored in the device's `localStorage` under keys starting with `ewenesu_`; there is no server. Use **Export Full Backup** regularly.
-- **Every deploy must bump `CACHE_NAME` in `sw.js`** (currently `ewenesu-carwash-v13`), otherwise devices keep the old version. After a deploy a green "New version ready — tap to update" bar appears (closing and reopening the app also works).
+- **Every deploy must bump `CACHE_NAME` in `sw.js`** (currently `ewenesu-carwash-v15`), otherwise devices keep the old version. After a deploy a green "New version ready — tap to update" bar appears (closing and reopening the app also works).
 - The app page loads from the network when it can, and from the saved copy after 3 seconds on weak or no signal.
 - Dates use the device's local calendar date (never `toISOString()`), so early-morning entries land on the right day in Vanuatu time.
