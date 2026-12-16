@@ -6,7 +6,7 @@ Last updated: 16 Dec 2026. Read this before changing anything.
 
 - Live at https://natsongkiri2-wq.github.io/ewenesu-carwash/ (GitHub Pages, deploys from `main`).
 - Owner: Frank (GitHub `natsongkiri2-wq`). Used daily on a phone at the wash bay, offline.
-- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v25`.
+- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v26`.
 - Everything below is deployed. Nothing is half-built.
 - **Nothing from 13 Nov or 28 Nov has been confirmed by Frank on the phone yet.** If he reports something odd, start with the most recent changes.
 
@@ -33,6 +33,9 @@ A full audit was done on 28 Nov 2026 (Claude doc: "Ewenesu Car Wash Register —
 | Activity log keeps 8,000 lines (was 3,000) and downloads as CSV. | `ACTIVITY_LOG_MAX`, `downloadActivityLogCSV` |
 | **Update bar.** Green "New version ready — tap to update" after a deploy (not on first install); update check whenever the app comes back on screen. | SW registration block |
 | **Service worker.** App page network-first with a 3 s limit, then the saved copy. CDN files cached one by one so one failure can't block an update. | `sw.js` |
+
+## Added 16 Dec 2026 (twelfth push, cache v26): Date moved to the top of New Entry
+- The Date field (`#entryDate`, with the Today chip) is now a slim row at the very top of the form, above the Vehicle card. The Vehicle details card now holds Brand, Model, Time (with Now) and Notes. Ids unchanged.
 
 ## Added 16 Dec 2026 (eleventh push, cache v25): vehicle details are visible again
 - Frank wanted Date, Time, Brand, Model and Notes back on screen, so the "More details" fold from the third push is gone. They are now a card "Vehicle details" between the Vehicle card and Services (Date and Time share a row, Brand and Model share a row; "Today" and "Now" are small chips beside the labels). All element ids are unchanged. Removed `openMoreDetails`, `updateMoreSummary` and the `moreSummary` element. The faster-entry parts of the third push stay (time set at Save unless edited, vehicle type buttons, compact header, preset chips).

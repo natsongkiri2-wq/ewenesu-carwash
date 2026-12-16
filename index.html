@@ -196,6 +196,9 @@ body.sun-mode .tag-time { color: var(--text); }
   padding: 3px 12px; cursor: pointer;
 }
 .detail-chip:active { background: var(--border); }
+.date-top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.date-top label { font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 700; color: var(--text2); white-space: nowrap; }
+.date-top .input { flex: 1; min-width: 0; padding-top: 10px; padding-bottom: 10px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .grid2 > * { min-width: 0; }
 select.input {
@@ -615,6 +618,13 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
   <!-- FORM VIEW (SALES) -->
   <div class="body view active" id="viewForm">
 
+    <!-- Sale date, kept at the very top so a backdated sale is obvious -->
+    <div class="date-top">
+      <label for="entryDate">📅 Date</label>
+      <input class="input" id="entryDate" type="date" onchange="updateEntryDateTodayBtn()">
+      <button type="button" class="detail-chip" id="entryDateTodayBtn" onclick="setEntryDateToday()" style="display:none;">Today</button>
+    </div>
+
     <!-- Backup reminder on the first screen (same rules as the one on Reports) -->
     <div class="alert info hidden" id="backupBannerHome" style="text-align:left;">
       <div style="font-weight:700;margin-bottom:4px;">💾 Backup due</div>
@@ -645,16 +655,6 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
       <div class="card-title">Vehicle details</div>
       <div class="grid2">
         <div class="field">
-          <div class="detail-label-row"><label for="entryDate">Date</label><button type="button" class="detail-chip" id="entryDateTodayBtn" onclick="setEntryDateToday()" style="display:none;">Today</button></div>
-          <input class="input" id="entryDate" type="date" onchange="updateEntryDateTodayBtn()">
-        </div>
-        <div class="field">
-          <div class="detail-label-row"><label for="timeInput">Time</label><button type="button" class="detail-chip" onclick="setTimeNow()">Now</button></div>
-          <input class="input" id="timeInput" type="time" oninput="timeEdited = true">
-        </div>
-      </div>
-      <div class="grid2">
-        <div class="field">
           <label>Brand</label>
           <select class="input" id="brand" onchange="toggleOtherField('brand')"></select>
           <input class="input hidden" id="brandOther" type="text" placeholder="Enter brand" autocomplete="off" style="margin-top:8px;">
@@ -665,7 +665,11 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
           <input class="input hidden" id="modelOther" type="text" placeholder="Enter model" autocomplete="off" style="margin-top:8px;">
         </div>
       </div>
-      <div style="font-size:11px;color:var(--text3);line-height:1.4;margin:-4px 0 12px;">Time fills in when you tap Save unless you change it. Known plates auto-fill type, brand &amp; model.</div>
+      <div style="font-size:11px;color:var(--text3);line-height:1.4;margin:-4px 0 12px;">Known plates auto-fill type, brand &amp; model.</div>
+      <div class="field">
+        <div class="detail-label-row"><label for="timeInput">Time (set when you tap Save unless you change it)</label><button type="button" class="detail-chip" onclick="setTimeNow()">Now</button></div>
+        <input class="input" id="timeInput" type="time" oninput="timeEdited = true">
+      </div>
       <div class="field" style="margin-bottom:0;">
         <label>Notes (optional)</label>
         <input class="input" id="entryNotes" type="text" placeholder="e.g. Scratch on rear door" autocomplete="off">
