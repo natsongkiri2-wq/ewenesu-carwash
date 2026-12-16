@@ -1,0 +1,56 @@
+import os,sys,json
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import seed, CHROME, SHOTS
+data, LIB, base = seed(30)
+from playwright.sync_api import sync_playwright
+res=[]
+def ok(n,c,extra=''): res.append(c); print(('PASS ' if c else 'FAIL ')+n,extra)
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path=CHROME,args=['--no-sandbox'])
+    ctx=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,is_mobile=True,has_touch=True)
+    ctx.add_init_script("""(()=>{const d=%s;try{if(!localStorage.getItem('ewenesu_staff')){for(const k in d)localStorage.setItem(k,d[k]);}sessionStorage.setItem('lk_unlocked','1');}catch(e){}})()"""%json.dumps(data))
+    ctx.route('**/*',lambda r: (r.fulfill(path=[v for k,v in LIB.items() if r.request.url.endswith(k)][0],content_type='application/javascript') if any(r.request.url.endswith(k) for k in LIB) else (r.continue_() if r.request.url.startswith('file:') else r.abort())))
+    pg=ctx.new_page(); errs=[]
+    pg.on('pageerror',lambda e: errs.append(str(e))); pg.on('dialog',lambda d:d.accept())
+    pg.goto(base); pg.wait_for_timeout(1500)
+    ok('boot clean',errs==[],errs)
+    ok('7 type buttons, select hidden',pg.evaluate("document.querySelectorAll('#vehicleTypeChips .type-chip').length")==7 and pg.evaluate("getComputedStyle(vehicleType).display")=='none')
+    ok('buttons >=44px tall',pg.evaluate("[...document.querySelectorAll('.type-chip')].every(b=>b.getBoundingClientRect().height>=44)"))
+    pg.click("#vehicleTypeChips button[data-type='Bus']")
+    ok('tap sets value + highlight',pg.evaluate("fieldValue('vehicleType')")=='Bus' and pg.evaluate("document.querySelector('.type-chip.selected').dataset.type")=='Bus')
+    pg.click("#vehicleTypeChips button[data-type='Van']")
+    ok('only one selected',pg.evaluate("document.querySelectorAll('.type-chip.selected').length")==1 and pg.evaluate("fieldValue('vehicleType')")=='Van')
+    pg.click("#vehicleTypeChips button[data-type='Van']")
+    ok('tap again clears',pg.evaluate("fieldValue('vehicleType')")=='' and pg.evaluate("document.querySelectorAll('.type-chip.selected').length")==0)
+    pg.click("#vehicleTypeChips button[data-type='Other']")
+    ok('Other shows text box',pg.evaluate("!vehicleTypeOther.classList.contains('hidden')"))
+    pg.fill('#vehicleTypeOther','Tractor')
+    ok('Other value read',pg.evaluate("fieldValue('vehicleType')")=='Tractor')
+    pg.click("#vehicleTypeChips button[data-type='Car']")
+    ok('leaving Other hides box',pg.evaluate("vehicleTypeOther.classList.contains('hidden')"))
+    # save without type blocked, with type ok
+    n0=pg.evaluate("historyEntries.length")
+    pg.evaluate("setFieldValue('vehicleType','')")
+    pg.fill('#plate','CH1'); pg.fill('#svc_full_wash','1600'); pg.evaluate('handleSave()'); pg.wait_for_timeout(50)
+    ok('no type still blocked',pg.evaluate("historyEntries.length")==n0)
+    pg.click("#vehicleTypeChips button[data-type='Pickup/Truck']"); pg.evaluate('handleSave()'); pg.wait_for_timeout(50)
+    ok('saved with Pickup/Truck',pg.evaluate("historyEntries.find(e=>e.plate==='CH1').vehicle_type")=='Pickup/Truck')
+    ok('reset clears highlight',pg.evaluate("document.querySelectorAll('.type-chip.selected').length")==0)
+    # autofill from plate highlights
+    pg.fill('#plate','CH1'); pg.evaluate("autofillFromPlate()")
+    ok('autofill highlights type',pg.evaluate("document.querySelector('.type-chip.selected').dataset.type")=='Pickup/Truck')
+    pg.evaluate("cancelEditEntry()")
+    # edit highlights
+    pg.evaluate("editEntry(historyEntries.find(e=>e.plate==='CH1').id)")
+    ok('edit highlights type',pg.evaluate("document.querySelector('.type-chip.selected').dataset.type")=='Pickup/Truck')
+    pg.evaluate("cancelEditEntry()")
+    # custom stored type via Other round trip
+    pg.fill('#plate','CH2'); pg.click("#vehicleTypeChips button[data-type='Other']"); pg.fill('#vehicleTypeOther','Tractor'); pg.fill('#svc_full_wash','500'); pg.evaluate('handleSave()'); pg.wait_for_timeout(50)
+    ok('custom type saved',pg.evaluate("historyEntries.find(e=>e.plate==='CH2').vehicle_type")=='Tractor')
+    pg.evaluate("editEntry(historyEntries.find(e=>e.plate==='CH2').id)")
+    ok('custom type edit shows Other + text',pg.evaluate("document.querySelector('.type-chip.selected').dataset.type")=='Other' and pg.evaluate("vehicleTypeOther.value")=='Tractor')
+    pg.evaluate("cancelEditEntry()")
+    pg.screenshot(path=SHOTS+'/chips.png')
+    ok('no errors',errs==[],errs)
+    b.close()
+print('ALL PASS' if all(res) else 'SOME FAIL')

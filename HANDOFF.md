@@ -34,6 +34,9 @@ A full audit was done on 28 Nov 2026 (Claude doc: "Ewenesu Car Wash Register —
 | **Update bar.** Green "New version ready — tap to update" after a deploy (not on first install); update check whenever the app comes back on screen. | SW registration block |
 | **Service worker.** App page network-first with a 3 s limit, then the saved copy. CDN files cached one by one so one failure can't block an update. | `sw.js` |
 
+## Added 16 Dec 2026 (tenth push, no app change): tests live in the repo
+- `tests/` holds the automatic browser checks (Playwright + Chrome, made-up data). Run `python3 tests/run_all.py` before every push; setup and what each file covers are in `tests/README.md`. When you add a feature, add or extend a `tests/test_*.py`. The service worker, real internet and the real Supabase upload are NOT covered (see README "Known limits").
+
 ## Added 16 Dec 2026 (ninth push, cache v24): automatic daily cloud backup (Cloud backup)
 - Lives in Frank's existing Supabase project `islandbiz-bookings` (ref `tuasnguxmrtihcdnntwo`, org Terima Digital, Pro plan, so no extra cost). Chosen because it only holds test data and a new project would cost about $10/mo. Nothing existing was touched.
 - Server side (migration `ewenesu_carwash_cloud_backup`): table `public.ewenesu_carwash_backups` (one row per day, RLS on, NO policies, no grants, so it cannot be read or written through the API) and function `public.ewenesu_carwash_backup_put(p_day, p_device, p_payload)` (security definer, executable by `anon` only). The function checks the payload is an Ewenesu backup, size 200 B to 8 MB, day within 2 days of now; upserts today's row; deletes rows older than 30 days.
@@ -190,7 +193,7 @@ Main script order matters: **safe-storage `var`s → constants → state (`let �
 4. Boot the page in jsdom and confirm no errors.
 5. Run a test written for the feature, plus checks that existing features still work.
 6. Bump `CACHE_NAME` in `sw.js`.
-7. Commit, push to `main`, tell Frank to tap the green update bar (or close and reopen the app).
+7. Run `python3 tests/run_all.py` (all must pass). Commit, push to `main`, tell Frank to tap the green update bar (or close and reopen the app).
 
 The jsdom test scripts are not stored in this repo; they are rewritten per session.
 

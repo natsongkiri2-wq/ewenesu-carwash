@@ -1,0 +1,10 @@
+{
+  "name": "ewenesu-carwash-tests",
+  "private": true,
+  "description": "Libraries the browser tests serve offline (report generation).",
+  "dependencies": {
+    "jspdf": "^2.5.1",
+    "jspdf-autotable": "^3.8.2",
+    "xlsx": "^0.18.5"
+  }
+}
