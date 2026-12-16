@@ -981,6 +981,16 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
           <div class="stat-val" id="rangeTotalCash">VT 0</div>
         </div>
       </div>
+      <div style="margin-top:12px;font-size:12px;line-height:1.5;color:var(--text2);">
+        <span id="utilityNoteText"></span>
+        <button type="button" class="btn-backup" style="margin:8px 0 0;width:auto;padding:8px 14px;font-size:13px;" onclick="openUtilityPicker()">Change</button>
+      </div>
+      <div id="utilityPicker" class="hidden" style="margin-top:10px;padding:10px 12px;border:1.5px solid var(--border);border-radius:12px;background:var(--bg);">
+        <div style="font-size:13px;font-weight:600;color:var(--text2);margin-bottom:4px;">Tick the expenses that are water &amp; electricity</div>
+        <div id="utilityPickerList"></div>
+        <button type="button" class="btn-save" style="margin-top:8px;" onclick="saveUtilityPicker()">Save</button>
+        <button type="button" class="btn-backup" style="margin:8px 0 0;" onclick="closeUtilityPicker()">Cancel</button>
+      </div>
       <div id="paidWeekStatus" style="font-size:12px;line-height:1.5;color:var(--text2);margin-top:12px;"></div>
       <button type="button" class="btn-save" id="paidWeekBtn" style="margin-top:10px;" onclick="handleMarkWeekPaid()">✓ This Week All Paid</button>
       <button type="button" class="btn-backup hidden" id="paidWeekEditBtn" style="margin-top:10px;margin-bottom:0;" onclick="openWeekUnlock()">🔓 Edit Week (special access)</button>
@@ -1387,6 +1397,7 @@ function reloadAppState() {
   vehicleProfiles = loadVehicleProfiles();
   commissionRatePercent = loadCommissionRate();
   commissionHistory = loadCommissionHistory();
+  utilityCats = loadUtilityCats();
   attendance = loadAttendance();
   expenses = loadExpenses();
   revenueLog = loadRevenueLog() || {};
@@ -1456,6 +1467,10 @@ const PAID_WEEK_LOG_KEY  = 'ewenesu_paid_week_log';
 // attendant and importing data need it instead of the shared app PIN.
 // Shape: { salt, hash }
 const OWNER_PIN_KEY = 'ewenesu_owner_pin';
+// Expense categories the owner has ticked as "water & electricity" for the
+// Total Cash card. Shape: array of category names. Not set yet = fall back to
+// matching the category name (water / electric / power).
+const UTILITY_CATS_KEY = 'ewenesu_utility_categories';
 const HISTORY_RETENTION_DAYS  = 365;
 
 // Bonus rule: VT100 per vehicle, counting only from the 15th vehicle washed
@@ -1491,7 +1506,7 @@ const BACKUP_REMINDER_DAYS = 7; // nudge if it's been this long since the last e
 // the app is usable immediately — edit the numbers below to match your
 // actual price list if they don't line up with what you charge.
 const SERVICES = [
-  { key: "full_wash",        label: "Full Wash & Interior Clean", icon: "🚿", color: "#0B5E45", presets: [1000, 1500, 2000] },
+  { key: "full_wash",        label: "Full Wash & Interior Clean", icon: "🚿", color: "#0B5E45", presets: [1000, 1500, 1600, 2000] },
   { key: "exterior_wash",    label: "Exterior Wash Only",         icon: "💧", color: "#1565C0", presets: [500, 800, 1000] },
   { key: "interior_clean",   label: "Interior Clean Only",        icon: "🪣", color: "#5E35B1", presets: [500, 800, 1000] },
   { key: "tire_clean",       label: "Tire Clean Only",            icon: "⚙️", color: "#E65100", presets: [300, 500, 700] },
@@ -1536,6 +1551,8 @@ let attendantSalaries = loadAttendantSalaries();
 let vehicleProfiles = loadVehicleProfiles();
 let commissionRatePercent = loadCommissionRate();
 let commissionHistory = loadCommissionHistory();
+let utilityCats = loadUtilityCats();
+let utilityPickerList = [];
 let attendance = loadAttendance();
 let expenses = loadExpenses();
 let editingExpenseId = null;
@@ -3565,10 +3582,10 @@ function computeRangeTotals(from, to) {
   const salesAfterCommission = netAfterTithe - commission;
   const net = salesAfterCommission - exp - salaries;
 
-  // Water + electricity expenses in the range (matched by category name,
-  // case-insensitive). Total Cash = Net + Expenses − Water & Electricity.
+  // Water + electricity expenses in the range (categories the owner ticked,
+  // or matched by name until he does). Total Cash = Net + Expenses − Water & Electricity.
   const utilities = historyExpenses
-    .filter(e => e.date >= from && e.date <= to && /water|electric/i.test(e.category || ''))
+    .filter(e => e.date >= from && e.date <= to && isUtilityCategory(e.category))
     .reduce((a, e) => a + (Number(e.amount) || 0), 0);
   const totalCash = net + exp - utilities;
 
@@ -3599,7 +3616,60 @@ function renderRangeStats() {
     cashEl.textContent = 'VT ' + r.totalCash.toLocaleString();
     cashEl.classList.toggle('negative', r.totalCash < 0);
   }
+  renderUtilityNote();
   renderPaidWeekStatus();
+}
+
+// ── WATER & ELECTRICITY CATEGORIES (Total Cash) ─────────────────────────────────
+function loadUtilityCats() {
+  try {
+    const c = JSON.parse(localStorage.getItem(UTILITY_CATS_KEY));
+    return Array.isArray(c) ? c.filter(x => typeof x === 'string') : null;
+  } catch (e) { return null; }
+}
+function isUtilityCategory(cat) {
+  const name = String(cat || '').trim().toLowerCase();
+  if (utilityCats === null) return /water|electric|power/i.test(name);
+  return utilityCats.some(c => c.trim().toLowerCase() === name);
+}
+function renderUtilityNote() {
+  const el = document.getElementById('utilityNoteText');
+  if (!el) return;
+  if (utilityCats === null) {
+    el.textContent = 'Total Cash leaves out expenses named water, electric or power. Tap Change to pick the exact categories.';
+  } else if (utilityCats.length === 0) {
+    el.textContent = 'Total Cash leaves out no expenses (none ticked).';
+  } else {
+    el.textContent = 'Total Cash leaves out: ' + utilityCats.join(', ') + '.';
+  }
+}
+function openUtilityPicker() {
+  const names = new Map();
+  const add = c => { const t = String(c || '').trim(); if (t && !names.has(t.toLowerCase())) names.set(t.toLowerCase(), t); };
+  expenseCategories.forEach(add);
+  historyExpenses.forEach(e => add(e.category));
+  (utilityCats || []).forEach(add);
+  utilityPickerList = Array.from(names.values()).sort((a, b) => a.localeCompare(b));
+  const box = document.getElementById('utilityPickerList');
+  box.innerHTML = utilityPickerList.map((c, i) => {
+    const on = isUtilityCategory(c);
+    return `<label style="display:flex;align-items:center;gap:10px;padding:10px 4px;font-size:14px;color:var(--text);"><input type="checkbox" data-i="${i}" ${on ? 'checked' : ''} style="width:20px;height:20px;"> ${escHtml(c)}</label>`;
+  }).join('') || '<div style="font-size:13px;color:var(--text2);padding:8px 0;">No expense categories yet.</div>';
+  document.getElementById('utilityPicker').classList.remove('hidden');
+}
+function closeUtilityPicker() {
+  document.getElementById('utilityPicker').classList.add('hidden');
+}
+function saveUtilityPicker() {
+  const picked = [];
+  document.querySelectorAll('#utilityPickerList input[type=checkbox]').forEach(cb => {
+    if (cb.checked) picked.push(utilityPickerList[Number(cb.dataset.i)]);
+  });
+  utilityCats = picked;
+  persist(UTILITY_CATS_KEY, JSON.stringify(utilityCats));
+  logActivity('settings', 'Total Cash water & electricity categories set to: ' + (picked.length ? picked.join(', ') : 'none'));
+  closeUtilityPicker();
+  renderRangeStats();
 }
 
 // ── PAID-WEEK LOCK ──────────────────────────────────────────────────────────────
@@ -4403,6 +4473,15 @@ function handleSave() {
   if (blockIfLocked(date)) return;
 
   if (!plate && !brand) { showAlert('Enter at least a plate number or vehicle brand.', 'error'); return; }
+  // Vehicle type is required for new sales. Editing an old sale that never had
+  // one is still allowed (e.g. to fix a payment) without picking a type.
+  const oldForType = editingEntryId !== null
+    ? (entries.find(e => e.id === editingEntryId) || historyEntries.find(e => e.id === editingEntryId))
+    : null;
+  if (!vehicleType && (!oldForType || oldForType.vehicle_type)) {
+    showAlert('Choose the vehicle type (Car, Bus, Van…).', 'error');
+    return;
+  }
   if (total === 0)       { showAlert('Add at least one service with an amount.', 'error'); return; }
 
   const dup = findDuplicatePlateToday(plate, date, editingEntryId);

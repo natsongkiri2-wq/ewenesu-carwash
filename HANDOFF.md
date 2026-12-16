@@ -1,12 +1,12 @@
 # Handoff — Ewenesu Car Wash Register
 
-Last updated: 29 Nov 2026. Read this before changing anything.
+Last updated: 16 Dec 2026. Read this before changing anything.
 
 ## Where things stand
 
 - Live at https://natsongkiri2-wq.github.io/ewenesu-carwash/ (GitHub Pages, deploys from `main`).
 - Owner: Frank (GitHub `natsongkiri2-wq`). Used daily on a phone at the wash bay, offline.
-- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v15`.
+- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v16`.
 - Everything below is deployed. Nothing is half-built.
 - **Nothing from 13 Nov or 28 Nov has been confirmed by Frank on the phone yet.** If he reports something odd, start with the most recent changes.
 
@@ -33,6 +33,14 @@ A full audit was done on 28 Nov 2026 (Claude doc: "Ewenesu Car Wash Register —
 | Activity log keeps 8,000 lines (was 3,000) and downloads as CSV. | `ACTIVITY_LOG_MAX`, `downloadActivityLogCSV` |
 | **Update bar.** Green "New version ready — tap to update" after a deploy (not on first install); update check whenever the app comes back on screen. | SW registration block |
 | **Service worker.** App page network-first with a 3 s limit, then the saved copy. CDN files cached one by one so one failure can't block an update. | `sw.js` |
+
+## Added 16 Dec 2026
+
+| Change | Where | Entry points |
+|---|---|---|
+| Total Cash water & electricity categories are now chosen by the owner (tick list). Until he saves a list, names matching water / electric / power count. Key `ewenesu_utility_categories` (array of category names, in backups). | Reports → Check a Week, under the stat boxes | `isUtilityCategory`, `loadUtilityCats`, `openUtilityPicker`, `saveUtilityPicker` |
+| VT 1,600 preset chip on Full Wash & Interior Clean. | New Entry → Services | `SERVICES` |
+| Vehicle type required for new sales. Editing an old sale that never had a type is still allowed; a typed sale cannot be blanked. | New Entry → Save | `handleSave` |
 
 ## Added 4 Dec 2026
 
@@ -94,7 +102,7 @@ Main script order matters: **safe-storage `var`s → constants → state (`let �
 ## Business rules
 
 - Net = Gross Sales − Tithe (fixed 10%) − Commission (editable %, on sales after tithe) − Expenses − Salaries & Bonus.
-- Total Cash (Check a Week) = Net + Expenses − Water & Electricity expenses in the range.
+- Total Cash (Check a Week) = Net + Expenses − Water & Electricity expenses in the range (categories ticked by the owner).
 - Bonus: VT100 per vehicle from the 15th vehicle of the day, per attendant present.
 - One expense per category per day.
 - One shared 4-digit app PIN; auto-locks after 5 minutes idle. Optional Owner PIN for owner-only actions.
