@@ -188,17 +188,16 @@ body.sun-mode .tag-time { color: var(--text); }
   border: 1.5px solid var(--border); background: white; color: var(--text2);
 }
 .type-chip.selected { background: var(--green-mid); border-color: var(--green-mid); color: #fff; }
-.more-details { margin-bottom: 12px; }
-.more-details > summary {
-  list-style: none; cursor: pointer; padding: 13px 14px; border-radius: 12px;
-  border: 1.5px dashed var(--border); color: var(--text2); background: var(--card);
-  font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 700;
+.detail-label-row { display: flex; align-items: center; justify-content: space-between; min-height: 26px; margin-bottom: 4px; }
+.detail-label-row label { margin: 0; }
+.detail-chip {
+  font-family: 'Syne', sans-serif; font-size: 12px; font-weight: 700; color: var(--green-mid);
+  background: transparent; border: 1.5px solid var(--border); border-radius: 999px;
+  padding: 3px 12px; cursor: pointer;
 }
-.more-details > summary::-webkit-details-marker { display: none; }
-.more-details > summary::before { content: '＋ '; }
-.more-details[open] > summary::before { content: '－ '; }
-.more-details[open] > summary { margin-bottom: 10px; }
+.detail-chip:active { background: var(--border); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid2 > * { min-width: 0; }
 select.input {
   appearance: none; -webkit-appearance: none;
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234A6858' stroke-width='2'><polyline points='6 9 12 15 18 9'/></svg>");
@@ -642,6 +641,37 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
       <input class="input hidden" id="vehicleTypeOther" type="text" placeholder="Enter vehicle type" autocomplete="off" style="margin:8px 0 0;">
     </div>
 
+    <div class="card" id="moreDetails">
+      <div class="card-title">Vehicle details</div>
+      <div class="grid2">
+        <div class="field">
+          <div class="detail-label-row"><label for="entryDate">Date</label><button type="button" class="detail-chip" id="entryDateTodayBtn" onclick="setEntryDateToday()" style="display:none;">Today</button></div>
+          <input class="input" id="entryDate" type="date" onchange="updateEntryDateTodayBtn()">
+        </div>
+        <div class="field">
+          <div class="detail-label-row"><label for="timeInput">Time</label><button type="button" class="detail-chip" onclick="setTimeNow()">Now</button></div>
+          <input class="input" id="timeInput" type="time" oninput="timeEdited = true">
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="field">
+          <label>Brand</label>
+          <select class="input" id="brand" onchange="toggleOtherField('brand')"></select>
+          <input class="input hidden" id="brandOther" type="text" placeholder="Enter brand" autocomplete="off" style="margin-top:8px;">
+        </div>
+        <div class="field">
+          <label>Model</label>
+          <select class="input" id="model" onchange="toggleOtherField('model')"></select>
+          <input class="input hidden" id="modelOther" type="text" placeholder="Enter model" autocomplete="off" style="margin-top:8px;">
+        </div>
+      </div>
+      <div style="font-size:11px;color:var(--text3);line-height:1.4;margin:-4px 0 12px;">Time fills in when you tap Save unless you change it. Known plates auto-fill type, brand &amp; model.</div>
+      <div class="field" style="margin-bottom:0;">
+        <label>Notes (optional)</label>
+        <input class="input" id="entryNotes" type="text" placeholder="e.g. Scratch on rear door" autocomplete="off">
+      </div>
+    </div>
+
     <div class="card">
       <div class="card-title">Services & Amounts (VT)</div>
       <div id="servicesContainer"></div>
@@ -658,43 +688,6 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
       <input class="paid-input" id="paid" type="number" placeholder="0" min="0" step="50" inputmode="numeric" oninput="updateOutstandingHint()">
     </div>
     <div id="outstandingHint" class="hidden" style="font-size:12px;color:#C62828;font-weight:600;margin:-6px 0 12px;padding-left:4px;"></div>
-
-    <details class="more-details" id="moreDetails">
-      <summary id="moreSummary">More details</summary>
-      <div class="card">
-        <div class="field">
-          <label>Date</label>
-          <div style="display:flex; gap:8px; align-items:center;">
-            <input class="input" id="entryDate" type="date" style="flex:1;" onchange="updateEntryDateTodayBtn()">
-            <button type="button" class="attendant-chip" id="entryDateTodayBtn" onclick="setEntryDateToday()" style="white-space:nowrap;display:none;">Today</button>
-          </div>
-        </div>
-        <div class="grid2">
-          <div class="field">
-            <label>Brand</label>
-            <select class="input" id="brand" onchange="toggleOtherField('brand')"></select>
-            <input class="input hidden" id="brandOther" type="text" placeholder="Enter brand" autocomplete="off" style="margin-top:8px;">
-          </div>
-          <div class="field">
-            <label>Model</label>
-            <select class="input" id="model" onchange="toggleOtherField('model')"></select>
-            <input class="input hidden" id="modelOther" type="text" placeholder="Enter model" autocomplete="off" style="margin-top:8px;">
-          </div>
-        </div>
-        <div style="font-size:11px;color:var(--text3);margin:-4px 0 12px;">Known plates auto-fill type, brand &amp; model from last time.</div>
-        <div class="field">
-          <label>Time (set to the moment you tap Save unless you change it)</label>
-          <div style="display:flex; gap:8px; align-items:center;">
-            <input class="input" id="timeInput" type="time" style="flex:1;" oninput="timeEdited = true">
-            <button type="button" class="attendant-chip" onclick="setTimeNow()" style="white-space:nowrap;">Now</button>
-          </div>
-        </div>
-        <div class="field" style="margin-bottom:0;">
-          <label>Notes (optional)</label>
-          <input class="input" id="entryNotes" type="text" placeholder="e.g. Wants extra wax next time; scratch on rear door (pre-existing)" autocomplete="off">
-        </div>
-      </div>
-    </details>
 
     <div id="alertBox" class="hidden"></div>
     <button class="btn-save" id="saveBtn" onclick="handleSave()">Save Entry</button>
@@ -2449,27 +2442,7 @@ function autofillFromPlate() {
   setFieldValue('vehicleType', profile.vehicle_type || '');
   setFieldValue('brand', profile.brand || '');
   setFieldValue('model', profile.model || '');
-  updateMoreSummary();
 }
-
-// ── "MORE DETAILS" FOLD (date, brand, model, time, notes) ────────────────────────
-function openMoreDetails() {
-  const d = document.getElementById('moreDetails');
-  if (d) d.open = true;
-}
-function updateMoreSummary() {
-  const el = document.getElementById('moreSummary');
-  if (!el) return;
-  const bits = [];
-  const date = document.getElementById('entryDate').value;
-  if (date && date !== todayStr()) bits.push('📅 ' + date);
-  const bm = [fieldValue('brand'), fieldValue('model')].filter(Boolean).join(' ');
-  if (bm) bits.push(bm);
-  if (document.getElementById('entryNotes').value.trim()) bits.push('📝 notes');
-  el.textContent = 'More details' + (bits.length ? ' · ' + bits.join(' · ') : ' (date, brand, model, notes)');
-}
-['input', 'change'].forEach(ev => document.getElementById('moreDetails').addEventListener(ev, updateMoreSummary));
-updateMoreSummary();
 
 // ── TIME PICKER ───────────────────────────────────────────────────────────────
 function setTimeNow() {
@@ -2503,8 +2476,7 @@ function setEntryDateToday() {
 }
 function updateEntryDateTodayBtn() {
   const isToday = document.getElementById('entryDate').value === todayStr();
-  document.getElementById('entryDateTodayBtn').style.display = isToday ? 'none' : 'block';
-  updateMoreSummary();
+  document.getElementById('entryDateTodayBtn').style.display = isToday ? 'none' : 'inline-block';
 }
 
 function refreshAll() {
@@ -4683,8 +4655,8 @@ function handleSave() {
     const lockedOld = entries.find(e => e.id === editingEntryId) || historyEntries.find(e => e.id === editingEntryId);
     if (lockedOld && blockIfLocked(lockedOld.date)) return;
   }
-  if (blockIfLocked(date)) { openMoreDetails(); return; }
-  if (isFutureDate(date)) { openMoreDetails(); showAlert(FUTURE_DATE_MSG, 'error'); return; }
+  if (blockIfLocked(date)) return;
+  if (isFutureDate(date)) { showAlert(FUTURE_DATE_MSG, 'error'); return; }
 
   if (!plate && !brand) { showAlert('Enter at least a plate number or vehicle brand.', 'error'); return; }
   // Vehicle type is required for new sales. Editing an old sale that never had
@@ -4807,8 +4779,6 @@ function editEntry(id) {
 
   document.getElementById('entryEditingBanner').classList.remove('hidden');
   document.getElementById('saveBtn').textContent = 'Update Entry';
-  openMoreDetails();
-  updateMoreSummary();
 
   switchView('form');
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4844,9 +4814,6 @@ function resetForm() {
   const plateInput = document.getElementById('plate');
   plateInput.focus();
   plateInput.select();
-  // Keep the extras folded away unless the date was left on an earlier day.
-  document.getElementById('moreDetails').open = (document.getElementById('entryDate').value !== todayStr());
-  updateMoreSummary();
 }
 
 // ── BUILD & DOWNLOAD (WEEKLY REPORT) ────────────────────────────────────────────
