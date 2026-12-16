@@ -6,7 +6,7 @@ Last updated: 16 Dec 2026. Read this before changing anything.
 
 - Live at https://natsongkiri2-wq.github.io/ewenesu-carwash/ (GitHub Pages, deploys from `main`).
 - Owner: Frank (GitHub `natsongkiri2-wq`). Used daily on a phone at the wash bay, offline.
-- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v16`.
+- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v17`.
 - Everything below is deployed. Nothing is half-built.
 - **Nothing from 13 Nov or 28 Nov has been confirmed by Frank on the phone yet.** If he reports something odd, start with the most recent changes.
 
@@ -34,7 +34,16 @@ A full audit was done on 28 Nov 2026 (Claude doc: "Ewenesu Car Wash Register —
 | **Update bar.** Green "New version ready — tap to update" after a deploy (not on first install); update check whenever the app comes back on screen. | SW registration block |
 | **Service worker.** App page network-first with a 3 s limit, then the saved copy. CDN files cached one by one so one failure can't block an update. | `sw.js` |
 
-## Added 16 Dec 2026
+## Added 16 Dec 2026 (second push, cache v17)
+
+| Change | Where | Entry points |
+|---|---|---|
+| No future dates: date pickers stop at today; saving a sale, expense or quick-add expense dated after today is refused. | New Entry, Expenses | `isFutureDate`, `applyDateMax`, `handleSave`, `handleSaveExpense`, `toggleQuickExpense` |
+| Share Backup button (phone share sheet: WhatsApp, email, Drive). Falls back to a file download with a notice when sharing isn't available. Cancelling the share sheet is not recorded as a backup. | Reports; backup reminder banner | `shareBackup`, `recordBackupDone`, `backupJSONText` |
+| Readability: hint text colour `--text3` is now #4F6D5D (4.7:1); pinch-zoom allowed (viewport no longer blocks it); inputs 16px so iPhones don't auto-zoom; double-tap zoom off. | Whole app | CSS `--text3`, `.input`, viewport meta |
+| Reports tab no longer shows the pending-record count; only the orange backup dot remains. | Tab bar | `updateDashboard`, `.backup-dot` |
+
+## Added 16 Dec 2026 (first push, cache v16)
 
 | Change | Where | Entry points |
 |---|---|---|

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -28,7 +28,7 @@
   --border:      #D9E5DF;
   --text:        #0D2318;
   --text2:       #4A6858;
-  --text3:       #8BA899;
+  --text3:       #4F6D5D;
   --radius:      16px;
   --shadow:      0 2px 16px rgba(11,94,69,0.08);
   --content-max: 430px;
@@ -109,6 +109,8 @@ body.tablet-mode .entry-card { padding: 14px 18px; }
    low-contrast secondary text/borders and bumps up key font sizes so
    figures stay legible in direct sunlight. */
 body.sun-mode { --text3: #3F5B4C; --border: #A9C2B4; }
+/* Pinch-zoom stays on for readability; double-tap zoom is off so fast tapping at the bay never zooms by accident. */
+html, body { touch-action: manipulation; }
 body.sun-mode .card { border-width: 2px; }
 body.sun-mode .card-title,
 body.sun-mode .stat-label,
@@ -156,7 +158,7 @@ body.sun-mode .tag-time { color: var(--text); }
 .field { margin-bottom: 12px; }
 .field label { display: block; font-size: 11px; font-weight: 600; color: var(--text2); margin-bottom: 5px; }
 .input {
-  width: 100%; padding: 11px 13px; font-size: 15px; font-family: 'DM Sans', sans-serif;
+  width: 100%; padding: 11px 13px; font-size: 16px; font-family: 'DM Sans', sans-serif;
   background: var(--bg); border: 1.5px solid var(--border); border-radius: 10px;
   color: var(--text); transition: border-color 0.15s, box-shadow 0.15s;
   -webkit-appearance: none;
@@ -312,9 +314,9 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
   box-shadow: 0 0 0 2px rgba(255,179,0,0.35);
 }
 .backup-dot {
-  display: inline-block; width: 8px; height: 8px; border-radius: 50%;
-  background: #1E88E5; margin-left: 4px; vertical-align: super;
-  box-shadow: 0 0 0 2px rgba(30,136,229,0.35);
+  display: inline-block; width: 11px; height: 11px; border-radius: 50%;
+  background: #FF6F00; margin-left: 5px; vertical-align: super;
+  box-shadow: 0 0 0 2px rgba(255,255,255,0.85);
 }
 
 /* ── UNDO TOAST ──────────────────────────────────── */
@@ -570,7 +572,7 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
         Reports
         <span class="pending-badge hidden" id="pendingBadge">0</span>
         <span class="yearend-dot hidden" id="yearEndDot" title="Year-end backup reminder"></span>
-        <span class="backup-dot hidden" id="backupDot" title="Backup reminder"></span>
+        <span class="backup-dot hidden" id="backupDot" title="Backup due — open Reports"></span>
       </button>
     </div>
   </div>
@@ -915,7 +917,8 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
       <div style="font-weight:700;margin-bottom:6px;">💾 Backup reminder</div>
       <div style="font-size:13px;line-height:1.4;margin-bottom:10px;" id="backupBannerText"></div>
       <div style="display:flex;gap:8px;">
-        <button type="button" class="btn-backup" style="margin-bottom:0;flex:1;" onclick="exportBackup()">💾 Export Full Backup</button>
+        <button type="button" class="btn-backup" style="margin-bottom:0;flex:1;" onclick="shareBackup()">📤 Share Backup</button>
+        <button type="button" class="btn-backup" style="margin-bottom:0;flex:1;" onclick="exportBackup()">💾 Export</button>
         <button type="button" class="attendant-chip" onclick="dismissBackupReminder()">Remind me later</button>
       </div>
     </div>
@@ -1071,6 +1074,7 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
     <button class="btn-backup" id="perfReportBtn" onclick="buildMonthlyPerformanceReport()">
       📊 Download Monthly Performance Report (PDF)
     </button>
+    <button class="btn-backup" onclick="shareBackup()">📤 Share Backup (WhatsApp, email…)</button>
     <button class="btn-backup" onclick="exportBackup()">💾 Export Full Backup (JSON)</button>
     <button class="btn-backup" onclick="document.getElementById('importBackupInput').click()">📥 Import Data (from another device)</button>
     <input type="file" id="importBackupInput" accept=".json" class="hidden" onchange="handleImportBackup(event)">
@@ -1600,6 +1604,8 @@ document.getElementById('headerDate').textContent =
 document.getElementById('timeInput').value = pad2(now.getHours()) + ':' + pad2(now.getMinutes());
 document.getElementById('entryDate').value = todayStr();
 document.getElementById('expDate').value = todayStr();
+applyDateMax();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') applyDateMax(); });
 document.getElementById('downloadMonth').value = todayStr().slice(0, 7);
 document.getElementById('commissionRateInput').value = commissionRatePercent;
 setRangeThisWeek();
@@ -2163,6 +2169,16 @@ function toLocalDateStr(d) {
   return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
 }
 function todayStr() { return toLocalDateStr(new Date()); }
+// Sales and expenses can't be dated in the future (the date pickers stop at
+// today, and saving checks it again in case the app was left open overnight).
+function isFutureDate(d) { return !!d && d > todayStr(); }
+function applyDateMax() {
+  ['entryDate', 'expDate'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.max = todayStr();
+  });
+}
+const FUTURE_DATE_MSG = 'That date is in the future. Pick today or an earlier date.';
 
 // ── PHONE / TABLET LAYOUT TOGGLE ──────────────────────────────────────────────
 function applyLayoutMode(mode) {
@@ -2875,6 +2891,7 @@ function renderExpenseQuickRows() {
 function toggleQuickExpense(cat) {
   const date = document.getElementById('expDate').value || todayStr();
   if (blockIfLocked(date)) return;
+  if (isFutureDate(date)) { showExpQuickAlert(FUTURE_DATE_MSG, 'error'); return; }
   const existing = findQuickExpense(date, cat);
 
   if (existing) {
@@ -3010,6 +3027,7 @@ function handleSaveExpense() {
     if (lockedOld && blockIfLocked(lockedOld.date)) return;
   }
   if (blockIfLocked(date)) return;
+  if (isFutureDate(date)) { showExpAlert(FUTURE_DATE_MSG, 'error'); return; }
 
   if (amount <= 0) { showExpAlert('Enter an amount greater than 0.', 'error'); return; }
 
@@ -3363,8 +3381,9 @@ function updateDashboard() {
 
   const totalPending = entries.length + Object.keys(attendance).length + expenses.length;
   const badge = document.getElementById('pendingBadge');
-  if (totalPending > 0) { badge.textContent = totalPending; badge.classList.remove('hidden'); }
-  else badge.classList.add('hidden');
+  // The pending-record count is no longer shown on the Reports tab (it was clipped and
+  // unclear). The backup dot on the tab is the only badge now.
+  badge.classList.add('hidden');
 
   renderEntryList();
 }
@@ -4471,6 +4490,7 @@ function handleSave() {
     if (lockedOld && blockIfLocked(lockedOld.date)) return;
   }
   if (blockIfLocked(date)) return;
+  if (isFutureDate(date)) { showAlert(FUTURE_DATE_MSG, 'error'); return; }
 
   if (!plate && !brand) { showAlert('Enter at least a plate number or vehicle brand.', 'error'); return; }
   // Vehicle type is required for new sales. Editing an old sale that never had
@@ -4605,6 +4625,7 @@ function cancelEditEntry() {
 }
 
 function resetForm() {
+  applyDateMax();
   document.getElementById('plate').value = '';
   document.getElementById('paid').value = '';
   document.getElementById('entryNotes').value = '';
@@ -4657,14 +4678,16 @@ function collectAppData() {
   }
   return dump;
 }
-function downloadBackupFile(dump, filename) {
-  const backup = {
+function backupJSONText(dump) {
+  return JSON.stringify({
     app: 'Ewenesu Car Wash Register',
     backup_format: 1,
     exported_at: new Date().toISOString(),
     data: dump,
-  };
-  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+  }, null, 2);
+}
+function downloadBackupFile(dump, filename) {
+  const blob = new Blob([backupJSONText(dump)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -4679,13 +4702,43 @@ function exportBackup() {
   const dump = collectAppData();
   if (Object.keys(dump).length === 0) { alert('No data to back up yet.'); return; }
   downloadBackupFile(dump, `Ewenesu_CarWash_FullBackup_${todayStr()}.json`);
+  recordBackupDone('Full backup exported');
+}
 
-  // The file is already downloaded. Recording the backup date must not get
+// Sends the backup file straight to another app (WhatsApp, email, Drive…) so a
+// copy leaves the phone. Falls back to a normal download where the phone
+// can't share files. Cancelling the share sheet does not count as a backup.
+async function shareBackup() {
+  const dump = collectAppData();
+  if (Object.keys(dump).length === 0) { alert('No data to back up yet.'); return; }
+  const filename = `Ewenesu_CarWash_FullBackup_${todayStr()}.json`;
+  const text = backupJSONText(dump);
+  let file = null;
+  try { file = new File([text], filename, { type: 'application/json' }); } catch (e) { file = null; }
+  if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'Ewenesu Car Wash backup' });
+      recordBackupDone('Full backup shared');
+    } catch (e) {
+      if (e && e.name === 'AbortError') return; // user closed the share sheet
+      downloadBackupFile(dump, filename);
+      recordBackupDone('Full backup exported (share failed)');
+      alert('Sharing did not work on this phone, so the backup was saved as a file instead. Find it in Downloads and send it from there.');
+    }
+  } else {
+    downloadBackupFile(dump, filename);
+    recordBackupDone('Full backup exported (sharing not available)');
+    alert('This phone cannot share files from the app, so the backup was saved as a file instead. Find it in Downloads and send it from there.');
+  }
+}
+
+function recordBackupDone(logText) {
+  // The file is already out. Recording the backup date must not get
   // in its way, even when the phone is full (that's exactly when it's used).
   storageQuiet = true;
   try {
     persist(LAST_BACKUP_KEY, new Date().toISOString());
-    logActivity('backup', 'Full backup exported');
+    logActivity('backup', logText);
   } catch (e) {
     if (!e.storageFull) throw e;
   } finally {
