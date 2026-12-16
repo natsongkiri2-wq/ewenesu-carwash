@@ -177,6 +177,10 @@ body.sun-mode .tag-time { color: var(--text); }
 }
 .input:focus { outline: none; border-color: var(--green-glow); box-shadow: 0 0 0 3px rgba(93,202,170,0.15); }
 .input.plate { font-family: 'Syne', sans-serif; font-size: 18px; font-weight: 700; letter-spacing: 2px; }
+.att-help { margin-top: 8px; }
+.att-help > summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--green-mid); }
+/* Remove is the one destructive action in an attendance row: boxed and red, apart from the plain Edit / Hide links. */
+.att-main .tag-delete { margin-left: 8px; padding: 5px 10px; border: 1.5px solid #C62828; border-radius: 8px; text-decoration: none; background: #FFF5F5; }
 .type-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .type-chip {
   flex: 1 1 auto; min-height: 44px; padding: 8px 14px; border-radius: 10px; cursor: pointer;
@@ -706,9 +710,12 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
       <div id="hiddenStaffList" class="hidden" style="margin-top:10px;"></div>
       <div class="alert info" id="bonusInfoBox" style="margin-top:12px;text-align:left;"></div>
       <button type="button" class="attendant-chip" onclick="applyAutoBonusToAll()" style="margin-top:10px;width:100%;text-align:center;">⚡ Apply Auto Bonus to All Present</button>
-      <div style="font-size:12px;color:var(--text2);margin-top:12px;line-height:1.4;">Tap a name to mark present or absent for this date. Salary and bonus both fill in automatically — salary uses each person's most recent rate (editing their most recent day's salary makes it their new default; correcting an older day only fixes that day), bonus is VT100 per vehicle washed that day from the 15th vehicle onward. The bonus updates by itself as more vehicles are saved (a bonus you typed in by hand is left alone; "Apply Auto Bonus" resets everyone to the automatic figure). Use the From/To range below to check a specific pay week's totals before payout.</div>
+      <div style="font-size:13px;color:var(--text2);margin-top:12px;line-height:1.4;">Tap a name to mark present or absent. Salary and bonus fill in by themselves and everything saves as you tap or type.</div>
+      <details class="att-help">
+        <summary>How pay works</summary>
+        <div style="font-size:12px;color:var(--text2);margin-top:8px;line-height:1.4;">Tap a name to mark present or absent for this date. Salary and bonus both fill in automatically — salary uses each person's most recent rate (editing their most recent day's salary makes it their new default; correcting an older day only fixes that day), bonus is VT100 per vehicle washed that day from the 15th vehicle onward. The bonus updates by itself as more vehicles are saved (a bonus you typed in by hand is left alone; "Apply Auto Bonus" resets everyone to the automatic figure). Use the From/To range below to check a specific pay week's totals before payout.</div>
+      </details>
       <div id="attAlertBox" class="hidden" style="margin-top:12px;"></div>
-      <button class="btn-save" style="margin-top:12px;" onclick="handleSaveAttendance()">Save Attendance</button>
     </div>
 
     <div class="section-header">Recent Attendance</div>
@@ -1513,6 +1520,9 @@ const OWNER_PIN_KEY = 'ewenesu_owner_pin';
 // matching the category name (water / electric / power).
 const UTILITY_CATS_KEY = 'ewenesu_utility_categories';
 const HISTORY_RETENTION_DAYS  = 365;
+// How many sale / expense cards a list draws at a time ("Show more" adds another page).
+// Must stay up here: lists render during start-up, before later lines run.
+const LIST_PAGE = 30;
 
 // Bonus rule: VT100 per vehicle, counting only from the 15th vehicle washed
 // that day onward (14 or fewer = no bonus, 15th vehicle = VT100, etc).
@@ -1621,6 +1631,8 @@ let pinModalResolve = null;
 let salesSearchTerm = '';
 let salesDateFilter = '';
 let expDateFilter = '';
+let salesListLimit = LIST_PAGE;   // how many sale cards are drawn; "Show more" adds 30
+let expListLimit = LIST_PAGE;     // same for the expense list
 ensureHistoryBackfill();
 pruneOldHistory();
 commitHistory();
@@ -3253,7 +3265,7 @@ function renderExpenseList() {
 
     list.innerHTML = matches.length === 0
       ? `<p style="font-size:13px;color:var(--text3);text-align:center;padding:16px 0;">No expenses found on ${expDateFilter}.</p>`
-      : matches.map(e => renderExpenseCard(e)).join('');
+      : matches.slice(0, expListLimit).map(e => renderExpenseCard(e)).join('') + showMoreButtonHTML(expListLimit, matches.length, 'showMoreExpenses');
     return;
   }
 
@@ -3264,7 +3276,7 @@ function renderExpenseList() {
   }
   document.getElementById('expEmpty').classList.add('hidden');
   list.classList.remove('hidden');
-  list.innerHTML = expenses.map(e => renderExpenseCard(e)).join('');
+  list.innerHTML = expenses.slice(0, expListLimit).map(e => renderExpenseCard(e)).join('') + showMoreButtonHTML(expListLimit, expenses.length, 'showMoreExpenses');
 }
 
 function renderExpenseCard(e) {
@@ -3477,19 +3489,31 @@ function updateDashboard() {
   renderEntryList();
 }
 
+// ── "SHOW MORE" FOR LONG LISTS ────────────────────────────────────────────────────
+function showMoreButtonHTML(shown, total, fnName) {
+  if (total <= shown) return '';
+  const left = total - shown;
+  return `<button type="button" class="btn-backup" style="margin:4px 0 0;" onclick="${fnName}()">Show ${Math.min(LIST_PAGE, left)} more (${left} older not shown)</button>`;
+}
+function showMoreSales() { salesListLimit += LIST_PAGE; renderEntryList(); }
+function showMoreExpenses() { expListLimit += LIST_PAGE; renderExpenseList(); }
+
 function filterSalesEntries(value) {
   salesSearchTerm = value.trim().toUpperCase();
+  salesListLimit = LIST_PAGE;
   renderEntryList();
 }
 
 function filterSalesEntriesByDate(value) {
   salesDateFilter = value;
+  salesListLimit = LIST_PAGE;
   document.getElementById('salesDateClearBtn').style.display = value ? 'block' : 'none';
   renderEntryList();
 }
 
 function clearSalesDateFilter() {
   salesDateFilter = '';
+  salesListLimit = LIST_PAGE;
   document.getElementById('salesDateSearch').value = '';
   document.getElementById('salesDateClearBtn').style.display = 'none';
   renderEntryList();
@@ -3497,11 +3521,13 @@ function clearSalesDateFilter() {
 
 function filterExpensesByDate(value) {
   expDateFilter = value;
+  expListLimit = LIST_PAGE;
   document.getElementById('expDateClearBtn').style.display = value ? 'block' : 'none';
   renderExpenseList();
 }
 function clearExpenseDateFilter() {
   expDateFilter = '';
+  expListLimit = LIST_PAGE;
   document.getElementById('expDateSearch').value = '';
   document.getElementById('expDateClearBtn').style.display = 'none';
   renderExpenseList();
@@ -3632,7 +3658,7 @@ function renderEntryList() {
 
     list.innerHTML = matches.length === 0
       ? `<p style="font-size:13px;color:var(--text3);text-align:center;padding:16px 0;">${escHtml(noMatchMsg)}</p>`
-      : matches.map(e => renderEntryCard(e, true)).join('');
+      : matches.slice(0, salesListLimit).map(e => renderEntryCard(e, true)).join('') + showMoreButtonHTML(salesListLimit, matches.length, 'showMoreSales');
     return;
   }
 
@@ -3643,7 +3669,7 @@ function renderEntryList() {
   }
   document.getElementById('syncEmpty').classList.add('hidden');
   document.getElementById('syncEntries').classList.remove('hidden');
-  list.innerHTML = entries.map(e => renderEntryCard(e, true)).join('');
+  list.innerHTML = entries.slice(0, salesListLimit).map(e => renderEntryCard(e, true)).join('') + showMoreButtonHTML(salesListLimit, entries.length, 'showMoreSales');
 }
 
 // ── WEEKLY PAYOUT CHECK (custom date range within the current pending month) ──
