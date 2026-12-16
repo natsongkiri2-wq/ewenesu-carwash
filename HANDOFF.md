@@ -6,7 +6,7 @@ Last updated: 16 Dec 2026. Read this before changing anything.
 
 - Live at https://natsongkiri2-wq.github.io/ewenesu-carwash/ (GitHub Pages, deploys from `main`).
 - Owner: Frank (GitHub `natsongkiri2-wq`). Used daily on a phone at the wash bay, offline.
-- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v23`.
+- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v24`.
 - Everything below is deployed. Nothing is half-built.
 - **Nothing from 13 Nov or 28 Nov has been confirmed by Frank on the phone yet.** If he reports something odd, start with the most recent changes.
 
@@ -33,6 +33,13 @@ A full audit was done on 28 Nov 2026 (Claude doc: "Ewenesu Car Wash Register —
 | Activity log keeps 8,000 lines (was 3,000) and downloads as CSV. | `ACTIVITY_LOG_MAX`, `downloadActivityLogCSV` |
 | **Update bar.** Green "New version ready — tap to update" after a deploy (not on first install); update check whenever the app comes back on screen. | SW registration block |
 | **Service worker.** App page network-first with a 3 s limit, then the saved copy. CDN files cached one by one so one failure can't block an update. | `sw.js` |
+
+## Added 16 Dec 2026 (ninth push, cache v24): automatic daily cloud backup (Cloud backup)
+- Lives in Frank's existing Supabase project `islandbiz-bookings` (ref `tuasnguxmrtihcdnntwo`, org Terima Digital, Pro plan, so no extra cost). Chosen because it only holds test data and a new project would cost about $10/mo. Nothing existing was touched.
+- Server side (migration `ewenesu_carwash_cloud_backup`): table `public.ewenesu_carwash_backups` (one row per day, RLS on, NO policies, no grants, so it cannot be read or written through the API) and function `public.ewenesu_carwash_backup_put(p_day, p_device, p_payload)` (security definer, executable by `anon` only). The function checks the payload is an Ewenesu backup, size 200 B to 8 MB, day within 2 days of now; upserts today's row; deletes rows older than 30 days.
+- The app can ADD backups but cannot read them back. To restore, read the latest row with SQL (Supabase dashboard or Claude via the Supabase connector), save the `payload` as a .json file and use the app's Import. The key in index.html is the project's public publishable key: it only reaches that one function.
+- App side: `cloudBackupNow(manual)`, constants `CLOUD_BACKUP_*`, state `cloudBackupBusy`. Runs 6 s after start, on return to the foreground and on the `online` event, at most once per local day; a failed attempt is retried at the next trigger. A successful upload also calls `recordBackupDone`, which clears the file-backup reminder. Reports tab shows the status plus a "Back up to cloud now" button. Storage keys `ewenesu_cloud_backup_day` / `_at` are excluded from the uploaded copy.
+- Verified with a mocked server (verify9.py) and the SQL function directly. NOT verified over the real network from the build machine (it blocks supabase.co), so check that a row appears after Frank first opens v24: `select day, taken_at, bytes from public.ewenesu_carwash_backups`.
 
 ## Added 16 Dec 2026 (eighth push, cache v23): harder-to-miss backup reminder
 - Backup reminder now also shows at the top of New Entry (`#backupBannerHome`), not just Reports. Due after 7 days without a backup (or never). "Later" now hides it for 1 day only (`BACKUP_SNOOZE_DAYS`; it used to be 7). After 14 days (`BACKUP_URGENT_DAYS`) both banners and the Reports dot turn red. Re-checked every time the app comes back to the foreground. Cloud backup (Supabase) was discussed and postponed: his Supabase org is on Pro, so a new project costs about $10/mo; free option would be a table inside an existing project. Revisit when budget allows.

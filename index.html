@@ -1137,6 +1137,8 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
     <button class="btn-backup" id="perfReportBtn" onclick="buildMonthlyPerformanceReport()">
       📊 Download Monthly Performance Report (PDF)
     </button>
+    <div id="cloudBackupStatus" style="font-size:12px;line-height:1.5;color:var(--text2);text-align:center;margin:0 0 8px;"></div>
+    <button class="btn-backup" id="cloudBackupBtn" onclick="cloudBackupNow(true)">☁️ Back up to cloud now</button>
     <button class="btn-backup" onclick="shareBackup()">📤 Share Backup (WhatsApp, email…)</button>
     <button class="btn-backup" onclick="exportBackup()">💾 Export Full Backup (JSON)</button>
     <button class="btn-backup" onclick="document.getElementById('importBackupInput').click()">📥 Import Data (from another device)</button>
@@ -1573,6 +1575,14 @@ const BACKUP_DISMISS_KEY = 'ewenesu_backup_dismissed_at';
 const BACKUP_REMINDER_DAYS = 7; // nudge if it's been this long since the last export
 const BACKUP_SNOOZE_DAYS = 1;   // "Later" only hides the reminder for this many days
 const BACKUP_URGENT_DAYS = 14;  // after this long the reminder turns red
+// Automatic daily cloud copy (write-only: the app can add a backup but never read one back).
+// The key below is the project's public "publishable" key; it can only call the one
+// upload function. See HANDOFF.md ("Cloud backup") before changing any of this.
+const CLOUD_BACKUP_URL = 'https://tuasnguxmrtihcdnntwo.supabase.co/rest/v1/rpc/ewenesu_carwash_backup_put';
+const CLOUD_BACKUP_KEY = 'sb_publishable_xlMzHZXMd5Ui3GFtZ4atrw_8DW-7NlC';
+const CLOUD_BACKUP_DAY_KEY = 'ewenesu_cloud_backup_day';   // local date of the last successful upload
+const CLOUD_BACKUP_AT_KEY  = 'ewenesu_cloud_backup_at';    // ISO time of the last successful upload
+const CLOUD_BACKUP_MAX_CHARS = 7500000;                    // server rejects ~8 MB
 
 // Default preset prices per service (VT). These are just starting points so
 // the app is usable immediately — edit the numbers below to match your
@@ -1629,6 +1639,7 @@ let attendance = loadAttendance();
 let expenses = loadExpenses();
 let editingExpenseId = null;
 let selectedAttDate = todayStr();
+let cloudBackupBusy = false;
 let timeEdited = false;   // true once someone types a time by hand; otherwise a new sale gets the moment of Save
 let revenueLog = loadRevenueLog();
 ensureRevenueLog();
@@ -1676,7 +1687,9 @@ document.getElementById('timeInput').value = pad2(now.getHours()) + ':' + pad2(n
 document.getElementById('entryDate').value = todayStr();
 document.getElementById('expDate').value = todayStr();
 applyDateMax();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { applyDateMax(); checkBackupReminder(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { applyDateMax(); checkBackupReminder(); cloudBackupNow(false); } });
+window.addEventListener('online', () => cloudBackupNow(false));
+setTimeout(() => cloudBackupNow(false), 6000);   // first open of the day: let the app finish starting first
 document.getElementById('downloadMonth').value = todayStr().slice(0, 7);
 document.getElementById('commissionRateInput').value = commissionRatePercent;
 setRangeThisWeek();
@@ -4589,6 +4602,7 @@ function switchView(v) {
     renderRangeStats();
     checkYearEndReminder();
     checkBackupReminder();
+    renderCloudBackupStatus();
     renderStorageMeter();
     renderOwnerPinCard();
   }
@@ -4916,6 +4930,66 @@ async function shareBackup() {
     downloadBackupFile(dump, filename);
     recordBackupDone('Full backup exported (sharing not available)');
     alert('This phone cannot share files from the app, so the backup was saved as a file instead. Find it in Downloads and send it from there.');
+  }
+}
+
+// ── AUTOMATIC CLOUD BACKUP ─────────────────────────────────────────────────────
+// Once a day (on the first open while online) the app uploads the same data a
+// file backup holds. It never blocks the app: any failure is silent except on
+// the Reports tab, and a failed attempt is simply retried the next time the app
+// is opened or comes back to the screen.
+function renderCloudBackupStatus(extra) {
+  const el = document.getElementById('cloudBackupStatus');
+  if (!el) return;
+  const at = localStorage.getItem(CLOUD_BACKUP_AT_KEY);
+  const d = at ? new Date(at) : null;
+  let line;
+  if (d && !isNaN(d)) {
+    const days = daysSince(at);
+    line = '☁️ Cloud backup: last uploaded ' + (days === 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago') +
+      ' at ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '. Done automatically once a day while you have internet.';
+  } else {
+    line = '☁️ Cloud backup: not uploaded yet. It runs by itself once a day while you have internet.';
+  }
+  el.textContent = line + (extra ? ' ' + extra : '');
+}
+async function cloudBackupNow(manual) {
+  if (cloudBackupBusy) return;
+  if (!manual && localStorage.getItem(CLOUD_BACKUP_DAY_KEY) === todayStr()) return; // already done today
+  if (!hasAnyData()) { if (manual) renderCloudBackupStatus('Nothing to back up yet.'); return; }
+  if (!navigator.onLine) { if (manual) renderCloudBackupStatus('No internet right now. Try again when you are online.'); return; }
+  cloudBackupBusy = true;
+  const btn = document.getElementById('cloudBackupBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '☁️ Uploading…'; }
+  try {
+    const dump = collectAppData();
+    delete dump[CLOUD_BACKUP_DAY_KEY]; delete dump[CLOUD_BACKUP_AT_KEY];
+    const payload = { app: 'Ewenesu Car Wash Register', backup_format: 1, exported_at: new Date().toISOString(), data: dump };
+    const body = JSON.stringify({ p_day: todayStr(), p_device: (navigator.platform || 'device') + ' / PWA', p_payload: payload });
+    if (body.length > CLOUD_BACKUP_MAX_CHARS) throw new Error('too big');
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 60000);
+    let res;
+    try {
+      res = await fetch(CLOUD_BACKUP_URL, {
+        method: 'POST', signal: ctl.signal,
+        headers: { 'Content-Type': 'application/json', apikey: CLOUD_BACKUP_KEY, Authorization: 'Bearer ' + CLOUD_BACKUP_KEY },
+        body
+      });
+    } finally { clearTimeout(timer); }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    storageQuiet = true;
+    try {
+      persist(CLOUD_BACKUP_DAY_KEY, todayStr());
+      persist(CLOUD_BACKUP_AT_KEY, new Date().toISOString());
+    } catch (e) { if (!e.storageFull) throw e; } finally { storageQuiet = false; }
+    recordBackupDone('Cloud backup uploaded');
+    renderCloudBackupStatus(manual ? '✓ Uploaded.' : '');
+  } catch (e) {
+    renderCloudBackupStatus(manual ? '⚠ Upload failed (' + (e && e.message ? e.message : 'error') + '). It will try again later.' : '');
+  } finally {
+    cloudBackupBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = '☁️ Back up to cloud now'; }
   }
 }
 
