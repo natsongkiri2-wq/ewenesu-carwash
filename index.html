@@ -177,6 +177,13 @@ body.sun-mode .tag-time { color: var(--text); }
 }
 .input:focus { outline: none; border-color: var(--green-glow); box-shadow: 0 0 0 3px rgba(93,202,170,0.15); }
 .input.plate { font-family: 'Syne', sans-serif; font-size: 18px; font-weight: 700; letter-spacing: 2px; }
+.type-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.type-chip {
+  flex: 1 1 auto; min-height: 44px; padding: 8px 14px; border-radius: 10px; cursor: pointer;
+  font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 700;
+  border: 1.5px solid var(--border); background: white; color: var(--text2);
+}
+.type-chip.selected { background: var(--green-mid); border-color: var(--green-mid); color: #fff; }
 .more-details { margin-bottom: 12px; }
 .more-details > summary {
   list-style: none; cursor: pointer; padding: 13px 14px; border-radius: 12px;
@@ -607,15 +614,15 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
     <div class="card">
       <div class="card-title">Vehicle</div>
       <div id="entryEditingBanner" class="alert info hidden">✏️ Editing a sales entry — <button type="button" class="tag-edit" onclick="cancelEditEntry()">Cancel</button></div>
-      <div class="grid2">
-        <div class="field" style="margin-bottom:0;">
-          <label>Registration Number</label>
-          <input class="input plate" id="plate" type="text" placeholder="e.g. 24089" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" onblur="autofillFromPlate()">
-        </div>
-        <div class="field" style="margin-bottom:0;">
-          <label>Vehicle Type</label>
-          <select class="input" id="vehicleType" onchange="toggleOtherField('vehicleType')"></select>
-        </div>
+      <div class="field">
+        <label>Registration Number</label>
+        <input class="input plate" id="plate" type="text" placeholder="e.g. 24089" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" onblur="autofillFromPlate()">
+      </div>
+      <div class="field" style="margin-bottom:0;">
+        <label>Vehicle Type</label>
+        <div class="type-chips" id="vehicleTypeChips"></div>
+        <!-- The select stays as the stored value (everything else reads it); the chips above drive it. -->
+        <select class="input" id="vehicleType" onchange="toggleOtherField('vehicleType'); syncVehicleTypeChips()" style="display:none;" tabindex="-1" aria-hidden="true"></select>
       </div>
       <input class="input hidden" id="vehicleTypeOther" type="text" placeholder="Enter vehicle type" autocomplete="off" style="margin:8px 0 0;">
     </div>
@@ -1652,6 +1659,7 @@ renderActivityLog();
 })();
 
 populateSelect('vehicleType', VEHICLE_TYPES, 'Select type…');
+renderVehicleTypeChips();
 populateSelect('brand', VEHICLE_BRANDS, 'Select brand…');
 populateSelect('model', VEHICLE_MODELS, 'Select model…');
 
@@ -2323,13 +2331,14 @@ function resetDropdown(baseId) {
   document.getElementById(baseId).value = '';
   document.getElementById(baseId + 'Other').value = '';
   document.getElementById(baseId + 'Other').classList.add('hidden');
+  if (baseId === 'vehicleType') syncVehicleTypeChips();
 }
 // Sets a select-or-"Other" field pair from a plain stored value — falls
 // back to the Other text input if the value isn't one of the preset options.
 function setFieldValue(baseId, value) {
   const select = document.getElementById(baseId);
   const other = document.getElementById(baseId + 'Other');
-  if (!value) { select.value = ''; other.value = ''; other.classList.add('hidden'); return; }
+  if (!value) { select.value = ''; other.value = ''; other.classList.add('hidden'); if (baseId === 'vehicleType') syncVehicleTypeChips(); return; }
   const isPreset = Array.from(select.options).some(o => o.value === value);
   if (isPreset) {
     select.value = value;
@@ -2340,6 +2349,34 @@ function setFieldValue(baseId, value) {
     other.value = value;
     other.classList.remove('hidden');
   }
+  if (baseId === 'vehicleType') syncVehicleTypeChips();
+}
+
+// ── VEHICLE TYPE BUTTONS ─────────────────────────────────────────────────────────
+// One tap instead of opening a dropdown. The hidden #vehicleType select still
+// holds the value (autofill, edit, reset and save all read it).
+function renderVehicleTypeChips() {
+  const box = document.getElementById('vehicleTypeChips');
+  if (!box) return;
+  box.innerHTML = VEHICLE_TYPES.map(t =>
+    `<button type="button" class="type-chip" data-type="${escHtml(t)}" aria-pressed="false">${escHtml(t)}</button>`).join('');
+  box.addEventListener('click', ev => {
+    const btn = ev.target.closest('.type-chip');
+    if (!btn) return;
+    const sel = document.getElementById('vehicleType');
+    sel.value = (sel.value === btn.dataset.type) ? '' : btn.dataset.type; // tap again to clear
+    toggleOtherField('vehicleType');
+    syncVehicleTypeChips();
+  });
+  syncVehicleTypeChips();
+}
+function syncVehicleTypeChips() {
+  const sel = document.getElementById('vehicleType');
+  document.querySelectorAll('#vehicleTypeChips .type-chip').forEach(b => {
+    const on = b.dataset.type === sel.value;
+    b.classList.toggle('selected', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
 }
 // Looks up the plate just entered against past vehicles and fills in
 // Vehicle Type / Brand / Model from whatever was used last time for it.
