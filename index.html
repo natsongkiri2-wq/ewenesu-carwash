@@ -3035,7 +3035,8 @@ function toggleQuickExpense(cat) {
     upsertExpenseHistory(expense);
     commitHistory();
     logActivity('expense', `Expense added — ${expense.category}, ${expense.date}, ${fmtVT(expense.amount)}`);
-    showExpQuickAlert('✓ Expense saved!', 'success');
+    const repeatMsg = repeatExpenseWarning(expense);
+    showExpQuickAlert('✓ Expense saved!' + (repeatMsg ? ' ' + repeatMsg : ''), repeatMsg ? 'info' : 'success');
   }
   renderExpenseQuickRows();
   renderExpenseList();
@@ -3100,7 +3101,7 @@ function showExpAlert(msg, type) {
   box.className = `alert ${type}`;
   box.textContent = msg;
   box.classList.remove('hidden');
-  if (type !== 'error') setTimeout(() => box.classList.add('hidden'), 2800);
+  if (type !== 'error') setTimeout(() => box.classList.add('hidden'), msg.length > 40 ? 7000 : 2800);
 }
 function showExpQuickAlert(msg, type) {
   const box = document.getElementById('expQuickAlertBox');
@@ -3108,13 +3109,30 @@ function showExpQuickAlert(msg, type) {
   box.className = `alert ${type}`;
   box.textContent = msg;
   box.classList.remove('hidden');
-  if (type !== 'error') setTimeout(() => box.classList.add('hidden'), 2000);
+  if (type !== 'error') setTimeout(() => box.classList.add('hidden'), msg.length > 40 ? 7000 : 2000);
 }
 // One expense per category per day. Checked against full history (not just
 // the pending list) so a duplicate is still caught even after a month-end
 // clear, and matched case-insensitively so "Water" / "water" count as the
 // same category. excludeId lets an edit compare against everything except
 // the record being edited.
+// Same category AND same amount on each of the 2 days before this one (so this
+// is the 3rd day in a row), with no note on this expense. Returns a reminder
+// string or ''. Never blocks a save: round-number bills can repeat for real.
+function repeatExpenseWarning(exp) {
+  if (!exp || (exp.notes || '').trim()) return '';
+  const norm = String(exp.category).trim().toLowerCase();
+  const amt = Number(exp.amount) || 0;
+  const d = new Date(exp.date + 'T00:00:00');
+  for (let i = 0; i < 2; i++) {
+    d.setDate(d.getDate() - 1);
+    const day = toLocalDateStr(d);
+    const hit = historyExpenses.some(e => e.date === day &&
+      String(e.category).trim().toLowerCase() === norm && (Number(e.amount) || 0) === amt);
+    if (!hit) return '';
+  }
+  return `Same amount for ${exp.category} 3 days in a row (VT ${amt.toLocaleString()}). If it is from a real bill, tap Edit and add a note.`;
+}
 function findDuplicateExpense(date, category, excludeId) {
   const norm = category.trim().toLowerCase();
   return historyExpenses.find(e =>
@@ -3196,7 +3214,8 @@ function handleSaveExpense() {
   document.getElementById('expNotes').value = '';
   document.getElementById('expDate').value = todayStr();
   renderExpenseQuickRows();
-  showExpAlert('✓ Expense saved!', 'success');
+  const repeatMsg = repeatExpenseWarning(expense);
+  showExpAlert('✓ Expense saved!' + (repeatMsg ? ' ' + repeatMsg : ''), repeatMsg ? 'info' : 'success');
 }
 
 function editExpense(id) {
