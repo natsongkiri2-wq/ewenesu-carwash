@@ -6,7 +6,7 @@ Last updated: 16 Dec 2026. Read this before changing anything.
 
 - Live at https://natsongkiri2-wq.github.io/ewenesu-carwash/ (GitHub Pages, deploys from `main`).
 - Owner: Frank (GitHub `natsongkiri2-wq`). Used daily on a phone at the wash bay, offline.
-- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v22`.
+- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v23`.
 - Everything below is deployed. Nothing is half-built.
 - **Nothing from 13 Nov or 28 Nov has been confirmed by Frank on the phone yet.** If he reports something odd, start with the most recent changes.
 
@@ -33,6 +33,9 @@ A full audit was done on 28 Nov 2026 (Claude doc: "Ewenesu Car Wash Register —
 | Activity log keeps 8,000 lines (was 3,000) and downloads as CSV. | `ACTIVITY_LOG_MAX`, `downloadActivityLogCSV` |
 | **Update bar.** Green "New version ready — tap to update" after a deploy (not on first install); update check whenever the app comes back on screen. | SW registration block |
 | **Service worker.** App page network-first with a 3 s limit, then the saved copy. CDN files cached one by one so one failure can't block an update. | `sw.js` |
+
+## Added 16 Dec 2026 (eighth push, cache v23): harder-to-miss backup reminder
+- Backup reminder now also shows at the top of New Entry (`#backupBannerHome`), not just Reports. Due after 7 days without a backup (or never). "Later" now hides it for 1 day only (`BACKUP_SNOOZE_DAYS`; it used to be 7). After 14 days (`BACKUP_URGENT_DAYS`) both banners and the Reports dot turn red. Re-checked every time the app comes back to the foreground. Cloud backup (Supabase) was discussed and postponed: his Supabase org is on Pro, so a new project costs about $10/mo; free option would be a table inside an existing project. Revisit when budget allows.
 
 ## Added 16 Dec 2026 (seventh push, cache v22): repeated-expense reminder
 - `repeatExpenseWarning(exp)`: after a NEW expense is saved (manual form or quick row), if the same category and same amount were saved on each of the 2 previous days and the expense has no note, an info message says so and suggests adding a note. It never blocks the save. Edits do not trigger it. The Notes field already existed, so no new field was added.

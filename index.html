@@ -346,6 +346,7 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
   background: #FFB300; margin-left: 4px; vertical-align: super;
   box-shadow: 0 0 0 2px rgba(255,179,0,0.35);
 }
+.backup-dot.urgent { background: #D32F2F; width: 13px; height: 13px; }
 .backup-dot {
   display: inline-block; width: 11px; height: 11px; border-radius: 50%;
   background: #FF6F00; margin-left: 5px; vertical-align: super;
@@ -614,6 +615,16 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
 
   <!-- FORM VIEW (SALES) -->
   <div class="body view active" id="viewForm">
+
+    <!-- Backup reminder on the first screen (same rules as the one on Reports) -->
+    <div class="alert info hidden" id="backupBannerHome" style="text-align:left;">
+      <div style="font-weight:700;margin-bottom:4px;">💾 Backup due</div>
+      <div style="font-size:13px;line-height:1.4;margin-bottom:8px;" id="backupBannerHomeText"></div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn-backup" style="margin-bottom:0;flex:1;" onclick="shareBackup()">📤 Share Backup</button>
+        <button type="button" class="attendant-chip" onclick="dismissBackupReminder()">Later</button>
+      </div>
+    </div>
 
     <div class="card">
       <div class="card-title">Vehicle</div>
@@ -1559,7 +1570,9 @@ const YEAR_END_REMINDER_START_DAY = 25;
 
 const LAST_BACKUP_KEY = 'ewenesu_last_backup_at';
 const BACKUP_DISMISS_KEY = 'ewenesu_backup_dismissed_at';
-const BACKUP_REMINDER_DAYS = 7; // nudge if it's been this long since the last export (or last "remind me later")
+const BACKUP_REMINDER_DAYS = 7; // nudge if it's been this long since the last export
+const BACKUP_SNOOZE_DAYS = 1;   // "Later" only hides the reminder for this many days
+const BACKUP_URGENT_DAYS = 14;  // after this long the reminder turns red
 
 // Default preset prices per service (VT). These are just starting points so
 // the app is usable immediately — edit the numbers below to match your
@@ -1663,7 +1676,7 @@ document.getElementById('timeInput').value = pad2(now.getHours()) + ':' + pad2(n
 document.getElementById('entryDate').value = todayStr();
 document.getElementById('expDate').value = todayStr();
 applyDateMax();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') applyDateMax(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { applyDateMax(); checkBackupReminder(); } });
 document.getElementById('downloadMonth').value = todayStr().slice(0, 7);
 document.getElementById('commissionRateInput').value = commissionRatePercent;
 setRangeThisWeek();
@@ -2310,7 +2323,8 @@ function checkBackupReminder() {
   const daysSinceDismiss = daysSince(localStorage.getItem(BACKUP_DISMISS_KEY));
   const shouldShow = hasAnyData()
     && daysSinceBackup >= BACKUP_REMINDER_DAYS
-    && daysSinceDismiss >= BACKUP_REMINDER_DAYS;
+    && daysSinceDismiss >= BACKUP_SNOOZE_DAYS;
+  const urgent = shouldShow && daysSinceBackup >= BACKUP_URGENT_DAYS;
 
   const textEl = document.getElementById('backupBannerText');
   if (shouldShow && textEl) {
@@ -2320,6 +2334,21 @@ function checkBackupReminder() {
   }
   banner.classList.toggle('hidden', !shouldShow);
   dot.classList.toggle('hidden', !shouldShow);
+  dot.classList.toggle('urgent', urgent);
+  banner.classList.toggle('error', urgent);
+  banner.classList.toggle('info', !urgent);
+
+  // Same reminder on the New Entry screen, in short form.
+  const home = document.getElementById('backupBannerHome');
+  const homeText = document.getElementById('backupBannerHomeText');
+  if (home && homeText) {
+    homeText.textContent = isFinite(daysSinceBackup)
+      ? `Last backup was ${daysSinceBackup} day${daysSinceBackup !== 1 ? 's' : ''} ago. Share one now.`
+      : `No backup yet. Share one now.`;
+    home.classList.toggle('hidden', !shouldShow);
+    home.classList.toggle('error', urgent);
+    home.classList.toggle('info', !urgent);
+  }
 }
 function dismissBackupReminder() {
   persist(BACKUP_DISMISS_KEY, new Date().toISOString());
