@@ -1024,8 +1024,16 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
           <div class="stat-val" id="rangeNet">VT 0</div>
         </div>
         <div class="stat-box" style="grid-column:1/-1;">
-          <div class="stat-label">Total Cash</div>
+          <div class="stat-label">Total Cash (counts full sale prices, even if not paid yet)</div>
           <div class="stat-val" id="rangeTotalCash">VT 0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Money received</div>
+          <div class="stat-val" id="rangeReceived">VT 0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Not paid yet</div>
+          <div class="stat-val" id="rangeUnpaid">VT 0</div>
         </div>
       </div>
       <div style="margin-top:12px;font-size:12px;line-height:1.5;color:var(--text2);">
@@ -3723,7 +3731,11 @@ function computeRangeTotals(from, to) {
     .reduce((a, e) => a + (Number(e.amount) || 0), 0);
   const totalCash = net + exp - utilities;
 
-  return { sales, tithe, commission, exp, salaries, net, commissionLabel, utilities, totalCash };
+  // Gross sales split: money actually paid vs balances customers still owe.
+  const unpaid = rangeEntries.reduce((a, e) => a + Math.max(0, (Number(e.total_services) || 0) - (Number(e.paid) || 0)), 0);
+  const received = sales - unpaid;
+
+  return { unpaid, received, sales, tithe, commission, exp, salaries, net, commissionLabel, utilities, totalCash };
 }
 
 function renderRangeStats() {
@@ -3750,6 +3762,10 @@ function renderRangeStats() {
     cashEl.textContent = 'VT ' + r.totalCash.toLocaleString();
     cashEl.classList.toggle('negative', r.totalCash < 0);
   }
+  const recEl = document.getElementById('rangeReceived');
+  if (recEl) recEl.textContent = 'VT ' + r.received.toLocaleString();
+  const unpEl = document.getElementById('rangeUnpaid');
+  if (unpEl) unpEl.textContent = 'VT ' + r.unpaid.toLocaleString();
   renderUtilityNote();
   renderPaidWeekStatus();
 }
