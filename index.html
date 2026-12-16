@@ -73,6 +73,18 @@ body {
   font-size: 10px; font-weight: 600; letter-spacing: 1.4px;
   color: #A8EDD3; text-transform: uppercase; margin-bottom: 6px;
 }
+.header-left { display: flex; align-items: flex-start; gap: 10px; }
+.header-actions { display: flex; gap: 6px; margin-bottom: 10px; position: relative; flex-wrap: wrap; }
+.header-actions .layout-toggle-btn { margin-top: 0; }
+/* Phone layout: slim header so the form starts higher on the screen. */
+body:not(.tablet-mode) .header { padding: 10px 14px 0; }
+body:not(.tablet-mode) .header-top { align-items: center; margin-bottom: 8px; }
+body:not(.tablet-mode) .brand-badge { display: none; }
+body:not(.tablet-mode) .header-left { align-items: center; }
+body:not(.tablet-mode) .header-title { font-size: 20px; }
+body:not(.tablet-mode) .header-date { margin-top: 1px; }
+body:not(.tablet-mode) .today-amount { font-size: 24px; }
+body:not(.tablet-mode) .today-count { margin-top: 0; }
 .header-logo { width:30px; height:30px; border-radius:8px; border:1.5px solid rgba(255,255,255,0.35); flex-shrink:0; }
 .header-title { font-family: 'Syne', sans-serif; font-size: 24px; font-weight: 800; color: #fff; line-height: 1.1; }
 .header-date { font-size: 12px; color: #8EDFC0; margin-top: 4px; }
@@ -165,6 +177,16 @@ body.sun-mode .tag-time { color: var(--text); }
 }
 .input:focus { outline: none; border-color: var(--green-glow); box-shadow: 0 0 0 3px rgba(93,202,170,0.15); }
 .input.plate { font-family: 'Syne', sans-serif; font-size: 18px; font-weight: 700; letter-spacing: 2px; }
+.more-details { margin-bottom: 12px; }
+.more-details > summary {
+  list-style: none; cursor: pointer; padding: 13px 14px; border-radius: 12px;
+  border: 1.5px dashed var(--border); color: var(--text2); background: var(--card);
+  font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 700;
+}
+.more-details > summary::-webkit-details-marker { display: none; }
+.more-details > summary::before { content: '＋ '; }
+.more-details[open] > summary::before { content: '－ '; }
+.more-details[open] > summary { margin-bottom: 10px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 select.input {
   appearance: none; -webkit-appearance: none;
@@ -212,16 +234,16 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
 .svc-right { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .svc-currency { font-size: 10px; color: var(--text3); font-weight: 700; }
 .svc-input {
-  width: 80px; text-align: right; font-size: 15px; font-weight: 700;
-  font-family: 'Syne', sans-serif; padding: 6px 8px; border-radius: 8px;
+  width: 92px; text-align: right; font-size: 17px; font-weight: 700;
+  font-family: 'Syne', sans-serif; padding: 8px 8px; border-radius: 8px;
   border: 1.5px solid var(--border); background: white; color: var(--text);
   transition: all 0.15s; -webkit-appearance: none;
 }
 .svc-row.active .svc-input { border-color: var(--svc-color); color: var(--svc-color); }
 .svc-input:focus { outline: none; }
-.svc-presets { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; padding-left: 32px; }
+.svc-presets { display: flex; gap: 6px; margin-top: 8px; flex-wrap: nowrap; }
 .preset-chip {
-  padding: 5px 11px; border-radius: 8px; font-size: 12px; font-weight: 700;
+  flex: 1 1 0; text-align: center; padding: 9px 4px; min-height: 40px; border-radius: 10px; font-size: 13px; white-space: nowrap; font-weight: 700;
   font-family: 'Syne', sans-serif; border: 1.5px solid var(--border); background: white;
   color: var(--text2); cursor: pointer; transition: all 0.12s;
 }
@@ -546,22 +568,24 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
   <!-- HEADER -->
   <div class="header">
     <div class="header-top">
-      <div>
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-          <img class="header-logo" src="logo-96.png" alt="Ewenesu Car Wash logo">
-          <div class="brand-badge" style="margin-bottom:0;">Ewenesu Car Wash</div>
+      <div class="header-left">
+        <img class="header-logo" src="logo-96.png" alt="Ewenesu Car Wash logo">
+        <div>
+          <div class="brand-badge" style="margin-bottom:6px;">Ewenesu Car Wash</div>
+          <div class="header-title">Daily Register</div>
+          <div class="header-date" id="headerDate"></div>
         </div>
-        <div class="header-title">Daily Register</div>
-        <div class="header-date" id="headerDate"></div>
       </div>
       <div class="today-box">
         <div class="today-label">Today's Total</div>
         <div class="today-amount" id="todayTotal">VT 0</div>
         <div class="today-count" id="todayCount">0 vehicles</div>
-        <button type="button" class="layout-toggle-btn" id="layoutToggleBtn" onclick="toggleLayoutMode()">🖥️ Tablet View</button>
-        <button type="button" class="layout-toggle-btn" id="sunModeBtn" onclick="toggleSunMode()">☀️ Sun Mode</button>
-        <button type="button" class="layout-toggle-btn" id="lockBtn" onclick="lockApp()">🔒 Lock</button>
       </div>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="layout-toggle-btn" id="layoutToggleBtn" onclick="toggleLayoutMode()">🖥️ Tablet View</button>
+      <button type="button" class="layout-toggle-btn" id="sunModeBtn" onclick="toggleSunMode()">☀️ Sun Mode</button>
+      <button type="button" class="layout-toggle-btn" id="lockBtn" onclick="lockApp()">🔒 Lock</button>
     </div>
     <div class="tabs">
       <button class="tab active" data-tab="form" onclick="switchView('form')">New Entry</button>
@@ -581,50 +605,19 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
   <div class="body view active" id="viewForm">
 
     <div class="card">
-      <div class="card-title">Vehicle Details</div>
+      <div class="card-title">Vehicle</div>
       <div id="entryEditingBanner" class="alert info hidden">✏️ Editing a sales entry — <button type="button" class="tag-edit" onclick="cancelEditEntry()">Cancel</button></div>
-      <div class="field">
-        <label>Date</label>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <input class="input" id="entryDate" type="date" style="flex:1;" onchange="updateEntryDateTodayBtn()">
-          <button type="button" class="attendant-chip" id="entryDateTodayBtn" onclick="setEntryDateToday()" style="white-space:nowrap;display:none;">Today</button>
-        </div>
-      </div>
       <div class="grid2">
-        <div class="field">
+        <div class="field" style="margin-bottom:0;">
           <label>Registration Number</label>
           <input class="input plate" id="plate" type="text" placeholder="e.g. 24089" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" onblur="autofillFromPlate()">
         </div>
-        <div class="field">
+        <div class="field" style="margin-bottom:0;">
           <label>Vehicle Type</label>
           <select class="input" id="vehicleType" onchange="toggleOtherField('vehicleType')"></select>
         </div>
       </div>
-      <div style="font-size:11px;color:var(--text3);margin:-4px 0 12px;">Known plates auto-fill type, brand & model from last time — just edit if anything's changed.</div>
-      <input class="input hidden" id="vehicleTypeOther" type="text" placeholder="Enter vehicle type" autocomplete="off" style="margin:-4px 0 12px;">
-      <div class="grid2">
-        <div class="field">
-          <label>Brand</label>
-          <select class="input" id="brand" onchange="toggleOtherField('brand')"></select>
-          <input class="input hidden" id="brandOther" type="text" placeholder="Enter brand" autocomplete="off" style="margin-top:8px;">
-        </div>
-        <div class="field">
-          <label>Model</label>
-          <select class="input" id="model" onchange="toggleOtherField('model')"></select>
-          <input class="input hidden" id="modelOther" type="text" placeholder="Enter model" autocomplete="off" style="margin-top:8px;">
-        </div>
-      </div>
-      <div class="field">
-        <label>Time</label>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <input class="input" id="timeInput" type="time" style="flex:1;">
-          <button type="button" class="attendant-chip" onclick="setTimeNow()" style="white-space:nowrap;">Now</button>
-        </div>
-      </div>
-      <div class="field" style="margin-bottom:0;">
-        <label>Notes (optional)</label>
-        <input class="input" id="entryNotes" type="text" placeholder="e.g. Wants extra wax next time; scratch on rear door (pre-existing)" autocomplete="off">
-      </div>
+      <input class="input hidden" id="vehicleTypeOther" type="text" placeholder="Enter vehicle type" autocomplete="off" style="margin:8px 0 0;">
     </div>
 
     <div class="card">
@@ -643,6 +636,43 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
       <input class="paid-input" id="paid" type="number" placeholder="0" min="0" step="50" inputmode="numeric" oninput="updateOutstandingHint()">
     </div>
     <div id="outstandingHint" class="hidden" style="font-size:12px;color:#C62828;font-weight:600;margin:-6px 0 12px;padding-left:4px;"></div>
+
+    <details class="more-details" id="moreDetails">
+      <summary id="moreSummary">More details</summary>
+      <div class="card">
+        <div class="field">
+          <label>Date</label>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <input class="input" id="entryDate" type="date" style="flex:1;" onchange="updateEntryDateTodayBtn()">
+            <button type="button" class="attendant-chip" id="entryDateTodayBtn" onclick="setEntryDateToday()" style="white-space:nowrap;display:none;">Today</button>
+          </div>
+        </div>
+        <div class="grid2">
+          <div class="field">
+            <label>Brand</label>
+            <select class="input" id="brand" onchange="toggleOtherField('brand')"></select>
+            <input class="input hidden" id="brandOther" type="text" placeholder="Enter brand" autocomplete="off" style="margin-top:8px;">
+          </div>
+          <div class="field">
+            <label>Model</label>
+            <select class="input" id="model" onchange="toggleOtherField('model')"></select>
+            <input class="input hidden" id="modelOther" type="text" placeholder="Enter model" autocomplete="off" style="margin-top:8px;">
+          </div>
+        </div>
+        <div style="font-size:11px;color:var(--text3);margin:-4px 0 12px;">Known plates auto-fill type, brand &amp; model from last time.</div>
+        <div class="field">
+          <label>Time (set to the moment you tap Save unless you change it)</label>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <input class="input" id="timeInput" type="time" style="flex:1;" oninput="timeEdited = true">
+            <button type="button" class="attendant-chip" onclick="setTimeNow()" style="white-space:nowrap;">Now</button>
+          </div>
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label>Notes (optional)</label>
+          <input class="input" id="entryNotes" type="text" placeholder="e.g. Wants extra wax next time; scratch on rear door (pre-existing)" autocomplete="off">
+        </div>
+      </div>
+    </details>
 
     <div id="alertBox" class="hidden"></div>
     <button class="btn-save" id="saveBtn" onclick="handleSave()">Save Entry</button>
@@ -1561,6 +1591,7 @@ let attendance = loadAttendance();
 let expenses = loadExpenses();
 let editingExpenseId = null;
 let selectedAttDate = todayStr();
+let timeEdited = false;   // true once someone types a time by hand; otherwise a new sale gets the moment of Save
 let revenueLog = loadRevenueLog();
 ensureRevenueLog();
 
@@ -2319,7 +2350,27 @@ function autofillFromPlate() {
   setFieldValue('vehicleType', profile.vehicle_type || '');
   setFieldValue('brand', profile.brand || '');
   setFieldValue('model', profile.model || '');
+  updateMoreSummary();
 }
+
+// ── "MORE DETAILS" FOLD (date, brand, model, time, notes) ────────────────────────
+function openMoreDetails() {
+  const d = document.getElementById('moreDetails');
+  if (d) d.open = true;
+}
+function updateMoreSummary() {
+  const el = document.getElementById('moreSummary');
+  if (!el) return;
+  const bits = [];
+  const date = document.getElementById('entryDate').value;
+  if (date && date !== todayStr()) bits.push('📅 ' + date);
+  const bm = [fieldValue('brand'), fieldValue('model')].filter(Boolean).join(' ');
+  if (bm) bits.push(bm);
+  if (document.getElementById('entryNotes').value.trim()) bits.push('📝 notes');
+  el.textContent = 'More details' + (bits.length ? ' · ' + bits.join(' · ') : ' (date, brand, model, notes)');
+}
+['input', 'change'].forEach(ev => document.getElementById('moreDetails').addEventListener(ev, updateMoreSummary));
+updateMoreSummary();
 
 // ── TIME PICKER ───────────────────────────────────────────────────────────────
 function setTimeNow() {
@@ -2354,6 +2405,7 @@ function setEntryDateToday() {
 function updateEntryDateTodayBtn() {
   const isToday = document.getElementById('entryDate').value === todayStr();
   document.getElementById('entryDateTodayBtn').style.display = isToday ? 'none' : 'block';
+  updateMoreSummary();
 }
 
 function refreshAll() {
@@ -4473,6 +4525,7 @@ function findDuplicatePlateToday(plate, date, excludeId) {
 }
 
 function handleSave() {
+  if (editingEntryId === null && !timeEdited) setTimeNow();
   const plate = document.getElementById('plate').value.trim().toUpperCase();
   const date = document.getElementById('entryDate').value || todayStr();
   const vehicleType = fieldValue('vehicleType');
@@ -4489,8 +4542,8 @@ function handleSave() {
     const lockedOld = entries.find(e => e.id === editingEntryId) || historyEntries.find(e => e.id === editingEntryId);
     if (lockedOld && blockIfLocked(lockedOld.date)) return;
   }
-  if (blockIfLocked(date)) return;
-  if (isFutureDate(date)) { showAlert(FUTURE_DATE_MSG, 'error'); return; }
+  if (blockIfLocked(date)) { openMoreDetails(); return; }
+  if (isFutureDate(date)) { openMoreDetails(); showAlert(FUTURE_DATE_MSG, 'error'); return; }
 
   if (!plate && !brand) { showAlert('Enter at least a plate number or vehicle brand.', 'error'); return; }
   // Vehicle type is required for new sales. Editing an old sale that never had
@@ -4591,6 +4644,7 @@ function editEntry(id) {
   if (!e) return;
   if (blockIfLocked(e.date)) return;
   editingEntryId = id;
+  timeEdited = true;
 
   document.getElementById('entryDate').value = e.date;
   updateEntryDateTodayBtn();
@@ -4612,6 +4666,8 @@ function editEntry(id) {
 
   document.getElementById('entryEditingBanner').classList.remove('hidden');
   document.getElementById('saveBtn').textContent = 'Update Entry';
+  openMoreDetails();
+  updateMoreSummary();
 
   switchView('form');
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4633,6 +4689,7 @@ function resetForm() {
   resetDropdown('brand');
   resetDropdown('model');
   setTimeNow();
+  timeEdited = false;
   // Date is intentionally left as-is — handy for entering several
   // backdated entries for the same earlier day in a row.
   SERVICES.forEach(s => {
@@ -4646,6 +4703,9 @@ function resetForm() {
   const plateInput = document.getElementById('plate');
   plateInput.focus();
   plateInput.select();
+  // Keep the extras folded away unless the date was left on an earlier day.
+  document.getElementById('moreDetails').open = (document.getElementById('entryDate').value !== todayStr());
+  updateMoreSummary();
 }
 
 // ── BUILD & DOWNLOAD (WEEKLY REPORT) ────────────────────────────────────────────

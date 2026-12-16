@@ -6,7 +6,7 @@ Last updated: 16 Dec 2026. Read this before changing anything.
 
 - Live at https://natsongkiri2-wq.github.io/ewenesu-carwash/ (GitHub Pages, deploys from `main`).
 - Owner: Frank (GitHub `natsongkiri2-wq`). Used daily on a phone at the wash bay, offline.
-- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v17`.
+- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v18`.
 - Everything below is deployed. Nothing is half-built.
 - **Nothing from 13 Nov or 28 Nov has been confirmed by Frank on the phone yet.** If he reports something odd, start with the most recent changes.
 
@@ -33,6 +33,15 @@ A full audit was done on 28 Nov 2026 (Claude doc: "Ewenesu Car Wash Register —
 | Activity log keeps 8,000 lines (was 3,000) and downloads as CSV. | `ACTIVITY_LOG_MAX`, `downloadActivityLogCSV` |
 | **Update bar.** Green "New version ready — tap to update" after a deploy (not on first install); update check whenever the app comes back on screen. | SW registration block |
 | **Service worker.** App page network-first with a 3 s limit, then the saved copy. CDN files cached one by one so one failure can't block an update. | `sw.js` |
+
+## Added 16 Dec 2026 (third push, cache v18): faster New Entry
+
+| Change | Where | Entry points |
+|---|---|---|
+| New Entry order is now Vehicle (plate + type) → Services → Total / Paid → "More details" fold → Save. Date, Brand, Model, Time and Notes sit in the fold (`<details id="moreDetails">`); element ids are unchanged. The fold opens by itself when editing a sale, when the date is on an earlier day (summary line shows it), or when a save is refused because of the date (locked or future). | New Entry | `openMoreDetails`, `updateMoreSummary`, `resetForm`, `editEntry` |
+| A new sale's time is the moment of Save unless someone types a time (`timeEdited`). Before, it was the moment the form last reset. | `handleSave` | `timeEdited` (declared in the state block) |
+| Slimmer phone header: brand badge hidden, Tablet / Sun / Lock buttons in one row. Tablet View keeps the badge. | Header | `.header-actions`, `body:not(.tablet-mode)` CSS |
+| Bigger preset chips (full-width, 40px tall) and larger amount boxes. | Services | `.preset-chip`, `.svc-input` |
 
 ## Added 16 Dec 2026 (second push, cache v17)
 
