@@ -31,7 +31,7 @@ with sync_playwright() as p:
     # save without type blocked, with type ok
     n0=pg.evaluate("historyEntries.length")
     pg.evaluate("setFieldValue('vehicleType','')")
-    pg.fill('#plate','CH1'); pg.fill('#svc_full_wash','1600'); pg.evaluate('handleSave()'); pg.wait_for_timeout(50)
+    pg.fill('#plate','CH1'); pg.fill('#svc_exterior_wash','1600'); pg.evaluate('handleSave()'); pg.wait_for_timeout(50)
     ok('no type still blocked',pg.evaluate("historyEntries.length")==n0)
     pg.click("#vehicleTypeChips button[data-type='Pickup/Truck']"); pg.evaluate('handleSave()'); pg.wait_for_timeout(50)
     ok('saved with Pickup/Truck',pg.evaluate("historyEntries.find(e=>e.plate==='CH1').vehicle_type")=='Pickup/Truck')
@@ -45,7 +45,7 @@ with sync_playwright() as p:
     ok('edit highlights type',pg.evaluate("document.querySelector('.type-chip.selected').dataset.type")=='Pickup/Truck')
     pg.evaluate("cancelEditEntry()")
     # custom stored type via Other round trip
-    pg.fill('#plate','CH2'); pg.click("#vehicleTypeChips button[data-type='Other']"); pg.fill('#vehicleTypeOther','Tractor'); pg.fill('#svc_full_wash','500'); pg.evaluate('handleSave()'); pg.wait_for_timeout(50)
+    pg.fill('#plate','CH2'); pg.click("#vehicleTypeChips button[data-type='Other']"); pg.fill('#vehicleTypeOther','Tractor'); pg.fill('#svc_exterior_wash','500'); pg.evaluate('handleSave()'); pg.wait_for_timeout(50)
     ok('custom type saved',pg.evaluate("historyEntries.find(e=>e.plate==='CH2').vehicle_type")=='Tractor')
     pg.evaluate("editEntry(historyEntries.find(e=>e.plate==='CH2').id)")
     ok('custom type edit shows Other + text',pg.evaluate("document.querySelector('.type-chip.selected').dataset.type")=='Other' and pg.evaluate("vehicleTypeOther.value")=='Tractor')

@@ -20,7 +20,7 @@ with sync_playwright() as p:
         h=pg.evaluate("document.documentElement.scrollHeight")
         ok(f'{tab} tab height {h}px < {limit}',h<limit)
     pg.evaluate("switchView('form')"); pg.wait_for_timeout(300)
-    pg.fill('#plate','99999'); pg.fill('#svc_full_wash','1600'); pg.fill('#paid','1600')
+    pg.fill('#plate','99999'); pg.fill('#svc_exterior_wash','1600'); pg.fill('#paid','1600')
     t0=time.time(); pg.evaluate('handleSave()'); ms=(time.time()-t0)*1000
     ok(f'saving a sale takes {ms:.0f} ms (< 500)',ms<500)
     ok('no page errors at the end',errs==[],errs)

@@ -21,8 +21,6 @@ with sync_playwright() as p:
     pg.goto(base); pg.wait_for_timeout(1500)
     pg.evaluate("window.confirm=()=>true;window.alert=()=>{}")
     ok('boot no errors',errs==[],errs)
-    # 2 preset
-    ok('1600 chip on Full Wash', pg.evaluate("document.querySelector('#svc_full_wash').closest('.svc-row, div').parentElement.innerText.includes('1,600')") or pg.evaluate("[...document.querySelectorAll('.svc-presets')][0].innerText.includes('1,600')"))
     # 1 utilities: default matches Power
     pg.evaluate("expenses.length")
     f,t='2026-12-10','2026-12-16'
@@ -50,7 +48,7 @@ with sync_playwright() as p:
     # 3 vehicle type
     pg.evaluate("switchView('form')")
     n0=pg.evaluate("historyEntries.length")
-    pg.fill('#plate','ZZ1'); pg.fill('#svc_full_wash','1600'); pg.fill('#paid','1600')
+    pg.fill('#plate','ZZ1'); pg.fill('#svc_exterior_wash','1600'); pg.fill('#paid','1600')
     pg.evaluate('handleSave()'); pg.wait_for_timeout(50)
     ok('new sale w/o type blocked',pg.evaluate("historyEntries.length")==n0 and 'vehicle type' in pg.evaluate("document.getElementById('alertBox').textContent"))
     pg.click("#vehicleTypeChips button[data-type='Car']"); pg.evaluate('handleSave()'); pg.wait_for_timeout(50)

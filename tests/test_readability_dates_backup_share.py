@@ -28,7 +28,7 @@ with sync_playwright() as p:
     fut=pg.evaluate("(()=>{const d=new Date();d.setDate(d.getDate()+1);return toLocalDateStr(d)})()")
     n0=pg.evaluate("historyEntries.length")
     pg.evaluate(f"document.getElementById('entryDate').value='{fut}'")
-    pg.fill('#plate','FUT1'); pg.click("#vehicleTypeChips button[data-type='Car']"); pg.fill('#svc_full_wash','1600'); pg.evaluate('handleSave()'); pg.wait_for_timeout(50)
+    pg.fill('#plate','FUT1'); pg.click("#vehicleTypeChips button[data-type='Car']"); pg.fill('#svc_exterior_wash','1600'); pg.evaluate('handleSave()'); pg.wait_for_timeout(50)
     ok('future sale blocked',pg.evaluate("historyEntries.length")==n0 and 'future' in pg.evaluate("alertBox.textContent"))
     pg.evaluate("document.getElementById('entryDate').value=todayStr()"); pg.evaluate('handleSave()'); pg.wait_for_timeout(50)
     ok('today sale saves',pg.evaluate("historyEntries.length")==n0+1)

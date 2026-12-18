@@ -234,6 +234,11 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
 }
 
 /* ── SERVICE ROWS ────────────────────────────────── */
+.svc-group {
+  font-family: 'Syne', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--text2); margin: 14px 2px 8px;
+}
+.svc-group:first-child { margin-top: 0; }
 .svc-row {
   padding: 10px 12px; border-radius: 10px; margin-bottom: 8px;
   border: 1.5px solid var(--border); background: var(--bg);
@@ -1584,14 +1589,30 @@ const CLOUD_BACKUP_MAX_CHARS = 7500000;                    // server rejects ~8 
 // Default preset prices per service (VT). These are just starting points so
 // the app is usable immediately — edit the numbers below to match your
 // actual price list if they don't line up with what you charge.
+// Wash prices depend on the vehicle type. Tapping a type changes the Wash chips.
+// No type yet, or "Other", gets the three general options.
+const WASH_PRESETS_DEFAULT = [500, 800, 1000];
+const WASH_PRESETS_BY_TYPE = {
+  'Car':          [500, 700, 800],
+  'Van':          [1000],
+  'SUV':          [1000],
+  'Pickup/Truck': [1000],
+  'Bus':          [1000],
+  'Motorbike':    [200, 500],
+};
+// group: 'wash' (one per car) or 'addon' (any number). legacy: services that
+// are no longer offered. Old sales that used them still show in lists,
+// reports and exports, but they are hidden on a new entry.
+// The keys never change, so old data keeps working: the Wash row is the old
+// "Exterior Wash Only" (exterior_wash) and Tire Polish is the old "Tire Clean".
 const SERVICES = [
-  { key: "full_wash",        label: "Full Wash & Interior Clean", icon: "🚿", color: "#0B5E45", presets: [1000, 1500, 1600, 2000] },
-  { key: "exterior_wash",    label: "Exterior Wash Only",         icon: "💧", color: "#1565C0", presets: [500, 800, 1000] },
-  { key: "interior_clean",   label: "Interior Clean Only",        icon: "🪣", color: "#5E35B1", presets: [500, 800, 1000] },
-  { key: "tire_clean",       label: "Tire Clean Only",            icon: "⚙️", color: "#E65100", presets: [300, 500, 700] },
-  { key: "vaccume",          label: "Vacuum",                     icon: "🌀", color: "#00695C", presets: [300, 500, 700] },
-  { key: "interior_polish",  label: "Interior Polish",            icon: "✨", color: "#AD1457", presets: [500, 1000, 1500] },
-  { key: "wheel_polish",     label: "Wheel Polish",               icon: "🔩", color: "#283593", presets: [300, 600, 900] },
+  { key: "exterior_wash",    label: "Wash",                              group: "wash",  icon: "💧", color: "#1565C0", presets: WASH_PRESETS_DEFAULT },
+  { key: "vaccume",          label: "Vacuum",                            group: "addon", icon: "🌀", color: "#00695C", presets: [300, 500] },
+  { key: "wheel_polish",     label: "Wheel Polish",                      group: "addon", icon: "🔩", color: "#283593", presets: [300, 600, 900] },
+  { key: "tire_clean",       label: "Tire Polish",                       group: "addon", icon: "⚙️", color: "#E65100", presets: [200, 500, 700] },
+  { key: "interior_polish",  label: "Interior Polish",                   group: "addon", icon: "✨", color: "#AD1457", presets: [500, 800, 1200] },
+  { key: "full_wash",        label: "Full Wash & Interior Clean (old)",  group: "old",   legacy: true, icon: "🚿", color: "#0B5E45", presets: [] },
+  { key: "interior_clean",   label: "Interior Clean Only (old)",         group: "old",   legacy: true, icon: "🪣", color: "#5E35B1", presets: [] },
 ];
 // Sales are stored without their empty ('') service amounts, which roughly
 // a third of each saved sale used to be. Every reader already treats a
@@ -1730,14 +1751,33 @@ if (!navigator.onLine) document.getElementById('offlineBanner').style.display = 
 
 // Build service rows
 const container = document.getElementById('servicesContainer');
+function presetChipsHTML(key, presets) {
+  if (!presets.length) return '';
+  // The last chip, "Other", jumps to the amount box so any price can be typed.
+  return presets.map(p =>
+    `<button type="button" class="preset-chip" data-price="${p}" onclick="applyPreset('${key}', ${p})">VT ${p.toLocaleString()}</button>`
+  ).join('') +
+    `<button type="button" class="preset-chip custom-chip" onclick="focusSvcInput('${key}')">Other</button>`;
+}
+function focusSvcInput(key) {
+  const input = document.getElementById(`svc_${key}`);
+  input.focus();
+  input.select();
+}
+let lastSvcGroup = '';
 SERVICES.forEach(svc => {
+  if (svc.group !== lastSvcGroup && !svc.legacy) {
+    const h = document.createElement('div');
+    h.className = 'svc-group';
+    h.textContent = svc.group === 'wash' ? 'Wash (one per car)' : 'Add-ons';
+    container.appendChild(h);
+  }
+  lastSvcGroup = svc.group;
   const row = document.createElement('div');
-  row.className = 'svc-row';
+  row.className = 'svc-row' + (svc.legacy ? ' hidden' : '');
   row.id = `row_${svc.key}`;
   row.style.setProperty('--svc-color', svc.color);
-  const presetChips = svc.presets.map(p =>
-    `<button type="button" class="preset-chip" data-price="${p}" onclick="applyPreset('${svc.key}', ${p})">VT ${p.toLocaleString()}</button>`
-  ).join('');
+  const presetChips = presetChipsHTML(svc.key, svc.presets);
   row.innerHTML = `
     <div class="svc-main">
       <span class="svc-icon">${svc.icon}</span>
@@ -1751,6 +1791,8 @@ SERVICES.forEach(svc => {
     <div class="svc-presets">${presetChips}</div>`;
   container.appendChild(row);
 });
+renderWashPresets();
+syncLegacyRows();
 
 // Build expense quick-add rows
 renderExpenseQuickRows();
@@ -2430,6 +2472,7 @@ function renderVehicleTypeChips() {
   syncVehicleTypeChips();
 }
 function syncVehicleTypeChips() {
+  renderWashPresets();
   const sel = document.getElementById('vehicleType');
   document.querySelectorAll('#vehicleTypeChips .type-chip').forEach(b => {
     const on = b.dataset.type === sel.value;
@@ -3477,8 +3520,29 @@ function applyPreset(key, price) {
 function syncPresetSelection(key) {
   const row = document.getElementById(`row_${key}`);
   const val = parseFloat(document.getElementById(`svc_${key}`).value);
+  const isPreset = [...row.querySelectorAll('.preset-chip[data-price]')].some(c => Number(c.dataset.price) === val);
   row.querySelectorAll('.preset-chip').forEach(chip => {
-    chip.classList.toggle('selected', Number(chip.dataset.price) === val);
+    if (chip.classList.contains('custom-chip')) chip.classList.toggle('selected', val > 0 && !isPreset);
+    else chip.classList.toggle('selected', Number(chip.dataset.price) === val);
+  });
+}
+
+// Wash chips follow the vehicle type chosen above them.
+function renderWashPresets() {
+  const row = document.getElementById('row_exterior_wash');
+  if (!row) return;
+  const type = document.getElementById('vehicleType') ? document.getElementById('vehicleType').value : '';
+  const presets = WASH_PRESETS_BY_TYPE[type] || WASH_PRESETS_DEFAULT;
+  row.querySelector('.svc-presets').innerHTML = presetChipsHTML('exterior_wash', presets);
+  syncPresetSelection('exterior_wash');
+}
+// Retired services stay hidden on a new entry, and only show while an old
+// sale that used one is being edited (so its amount is not lost).
+function syncLegacyRows() {
+  SERVICES.filter(s => s.legacy).forEach(s => {
+    const row = document.getElementById(`row_${s.key}`);
+    const inp = document.getElementById(`svc_${s.key}`);
+    if (row && inp) row.classList.toggle('hidden', !(parseFloat(inp.value) > 0));
   });
 }
 
@@ -3497,6 +3561,7 @@ function onSvcInput(input, key) {
 }
 
 function updateTotal() {
+  syncLegacyRows();
   const t = getTotal();
   document.getElementById('totalValue').textContent = 'VT ' + t.toLocaleString();
   document.getElementById('totalBar').classList.toggle('active', t > 0);
