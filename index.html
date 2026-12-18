@@ -176,6 +176,16 @@ body.sun-mode .tag-time { color: var(--text); }
   -webkit-appearance: none;
 }
 .input:focus { outline: none; border-color: var(--green-glow); box-shadow: 0 0 0 3px rgba(93,202,170,0.15); }
+.known-note {
+  margin-top: 8px; padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.4;
+  color: var(--green); background: color-mix(in srgb, var(--green-mid) 12%, white); border: 1.5px solid var(--green-mid);
+}
+.input.known, select.input.known {
+  border-color: var(--green-mid); background: color-mix(in srgb, var(--green-mid) 12%, white);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green-mid) 22%, transparent);
+}
+.type-chips.known .type-chip.selected { box-shadow: 0 0 0 3px color-mix(in srgb, var(--green-mid) 35%, transparent); }
+.type-chips.known .type-chip.selected::after { content: ' ✓'; }
 .input.plate { font-family: 'Syne', sans-serif; font-size: 18px; font-weight: 700; letter-spacing: 2px; }
 .att-help { margin-top: 8px; }
 .att-help > summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--green-mid); }
@@ -645,7 +655,8 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
       <div id="entryEditingBanner" class="alert info hidden">✏️ Editing a sales entry — <button type="button" class="tag-edit" onclick="cancelEditEntry()">Cancel</button></div>
       <div class="field">
         <label>Registration Number</label>
-        <input class="input plate" id="plate" type="text" placeholder="e.g. 24089" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" onblur="autofillFromPlate()">
+        <input class="input plate" id="plate" type="text" placeholder="e.g. 24089" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" oninput="onPlateInput()" onblur="autofillFromPlate()">
+        <div class="known-note hidden" id="knownVehicleNote"></div>
       </div>
       <div class="field" style="margin-bottom:0;">
         <label>Vehicle Type</label>
@@ -1661,6 +1672,7 @@ let expenses = loadExpenses();
 let editingExpenseId = null;
 let selectedAttDate = todayStr();
 let cloudBackupBusy = false;
+let knownVehicle = null;   // { plate, vehicleType, brand, model } while the form is filled from a known plate
 let timeEdited = false;   // true once someone types a time by hand; otherwise a new sale gets the moment of Save
 let revenueLog = loadRevenueLog();
 ensureRevenueLog();
@@ -2469,6 +2481,7 @@ function renderVehicleTypeChips() {
     if (!btn) return;
     const sel = document.getElementById('vehicleType');
     sel.value = (sel.value === btn.dataset.type) ? '' : btn.dataset.type; // tap again to clear
+    unmarkKnownField('vehicleType');
     toggleOtherField('vehicleType');
     syncVehicleTypeChips();
   });
@@ -2492,7 +2505,70 @@ function autofillFromPlate() {
   setFieldValue('vehicleType', profile.vehicle_type || '');
   setFieldValue('brand', profile.brand || '');
   setFieldValue('model', profile.model || '');
+  markKnownVehicle(plate);
 }
+
+// ── "ALREADY IN THE SYSTEM" HIGHLIGHT ────────────────────────────────────────────
+// When the plate matches a vehicle washed before, its type, brand and model are
+// filled in and shown with a green highlight plus a short note, so it is clear
+// the details came from the system. Changing a field by hand removes that
+// field's highlight. Fields filled for a plate that stops matching (the plate
+// is still being typed) are cleared again.
+function onPlateInput() {
+  const plate = document.getElementById('plate').value.trim().toUpperCase();
+  if (editingEntryId !== null) { unmarkKnownVehicle(false); return; }
+  if (plate && vehicleProfiles[plate]) {
+    const profile = vehicleProfiles[plate];
+    setFieldValue('vehicleType', profile.vehicle_type || '');
+    setFieldValue('brand', profile.brand || '');
+    setFieldValue('model', profile.model || '');
+    markKnownVehicle(plate);
+  } else {
+    unmarkKnownVehicle(true);
+  }
+}
+function markKnownVehicle(plate) {
+  const profile = vehicleProfiles[plate];
+  if (!profile || editingEntryId !== null) return;
+  knownVehicle = { plate, vehicleType: fieldValue('vehicleType'), brand: fieldValue('brand'), model: fieldValue('model') };
+  document.getElementById('plate').classList.add('known');
+  document.getElementById('vehicleTypeChips').classList.toggle('known', !!knownVehicle.vehicleType);
+  document.getElementById('brand').classList.toggle('known', !!knownVehicle.brand);
+  document.getElementById('model').classList.toggle('known', !!knownVehicle.model);
+  const past = historyEntries.filter(e => e.plate && String(e.plate).toUpperCase() === plate);
+  const last = past.reduce((m, e) => (e.date > m ? e.date : m), '');
+  const what = [knownVehicle.vehicleType, knownVehicle.brand, knownVehicle.model].filter(Boolean).join(' · ');
+  const note = document.getElementById('knownVehicleNote');
+  note.textContent = '✓ Already in the system' + (what ? ': ' + what : '') +
+    (past.length ? ` (${past.length} past wash${past.length !== 1 ? 'es' : ''}, last ${last})` : '');
+  note.classList.remove('hidden');
+}
+// wipe=true: also clear details that were filled in automatically and not changed since.
+function unmarkKnownVehicle(wipe) {
+  if (wipe && knownVehicle) {
+    if (fieldValue('vehicleType') === knownVehicle.vehicleType) setFieldValue('vehicleType', '');
+    if (fieldValue('brand') === knownVehicle.brand) setFieldValue('brand', '');
+    if (fieldValue('model') === knownVehicle.model) setFieldValue('model', '');
+  }
+  knownVehicle = null;
+  document.getElementById('plate').classList.remove('known');
+  document.getElementById('vehicleTypeChips').classList.remove('known');
+  document.getElementById('brand').classList.remove('known');
+  document.getElementById('model').classList.remove('known');
+  document.getElementById('knownVehicleNote').classList.add('hidden');
+}
+// A hand change to one field drops only that field's highlight.
+function unmarkKnownField(baseId) {
+  if (!knownVehicle) return;
+  if (baseId === 'vehicleType') document.getElementById('vehicleTypeChips').classList.remove('known');
+  else document.getElementById(baseId).classList.remove('known');
+  knownVehicle[baseId] = '';   // no longer the automatic value, so it is never wiped later
+}
+['brand', 'model'].forEach(id => {
+  document.getElementById(id).addEventListener('change', () => unmarkKnownField(id));
+  document.getElementById(id + 'Other').addEventListener('input', () => unmarkKnownField(id));
+});
+document.getElementById('vehicleTypeOther').addEventListener('input', () => unmarkKnownField('vehicleType'));
 
 // ── TIME PICKER ───────────────────────────────────────────────────────────────
 function setTimeNow() {
@@ -4830,6 +4906,7 @@ function editEntry(id) {
   if (blockIfLocked(e.date)) return;
   editingEntryId = id;
   timeEdited = true;
+  unmarkKnownVehicle(false);
 
   document.getElementById('entryDate').value = e.date;
   updateEntryDateTodayBtn();
@@ -4865,6 +4942,7 @@ function cancelEditEntry() {
 
 function resetForm() {
   applyDateMax();
+  unmarkKnownVehicle(false);
   document.getElementById('plate').value = '';
   document.getElementById('paid').value = '';
   document.getElementById('entryNotes').value = '';
