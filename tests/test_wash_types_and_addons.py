@@ -17,7 +17,7 @@ with sync_playwright() as p:
     heads=pg.evaluate("[...document.querySelectorAll('#servicesContainer .svc-group')].map(e=>e.textContent)")
     ok('two groups: Wash and Add-ons',heads==['Wash (one per car)','Add-ons'],heads)
     labels=pg.evaluate("[...document.querySelectorAll('#servicesContainer .svc-row:not(.hidden) .svc-label')].map(e=>e.textContent)")
-    ok('visible rows in order',labels==['Wash','Vacuum','Wheel Polish','Tire Polish','Interior Polish'],labels)
+    ok('visible rows in order',labels==['Wash','Vacuum','Wheel Polish','Tire Clean','Interior Polish'],labels)
     ok('old services hidden on a new entry',pg.evaluate("['full_wash','interior_clean'].every(k=>document.getElementById('row_'+k).classList.contains('hidden'))"))
     # presets by vehicle type
     chips=lambda: pg.evaluate("[...document.querySelectorAll('#row_exterior_wash .preset-chip[data-price]')].map(c=>Number(c.dataset.price))")
@@ -48,7 +48,7 @@ with sync_playwright() as p:
     # add-on presets (as set by Frank)
     ap=lambda k: pg.evaluate(f"[...document.querySelectorAll('#row_{k} .preset-chip[data-price]')].map(c=>Number(c.dataset.price))")
     ok('Vacuum 300/500',ap('vaccume')==[300,500],ap('vaccume'))
-    ok('Tire Polish 200/500/700',ap('tire_clean')==[200,500,700],ap('tire_clean'))
+    ok('Tire Clean 200/500/700',ap('tire_clean')==[200,500,700],ap('tire_clean'))
     ok('Interior Polish 500/800/1200',ap('interior_polish')==[500,800,1200],ap('interior_polish'))
     ok('Wheel Polish unchanged 300/600/900',ap('wheel_polish')==[300,600,900],ap('wheel_polish'))
     # save a sale: wash + add-ons

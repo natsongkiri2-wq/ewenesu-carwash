@@ -6,7 +6,7 @@ Last updated: 16 Dec 2026. Read this before changing anything.
 
 - Live at https://natsongkiri2-wq.github.io/ewenesu-carwash/ (GitHub Pages, deploys from `main`).
 - Owner: Frank (GitHub `natsongkiri2-wq`). Used daily on a phone at the wash bay, offline.
-- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v27`.
+- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v28`.
 - Everything below is deployed. Nothing is half-built.
 - **Nothing from 13 Nov or 28 Nov has been confirmed by Frank on the phone yet.** If he reports something odd, start with the most recent changes.
 
@@ -35,8 +35,8 @@ A full audit was done on 28 Nov 2026 (Claude doc: "Ewenesu Car Wash Register —
 | **Service worker.** App page network-first with a 3 s limit, then the saved copy. CDN files cached one by one so one failure can't block an update. | `sw.js` |
 
 ## Added 18 Dec 2026 (thirteenth push, cache v27): services redone as Wash types and Add-ons
-- New Entry services are now two groups. **Wash (one per car)** is a single row whose price chips follow the vehicle type: Car 500/700/800, Van/SUV/Pickup-Truck/Bus 1000, Motorbike 200/500, no type or Other 500/800/1000 (`WASH_PRESETS_BY_TYPE`, `renderWashPresets`, called from `syncVehicleTypeChips`). **Add-ons**: Vacuum 300/500, Wheel Polish 300/600/900 (not changed by Frank), Tire Polish 200/500/700, Interior Polish 500/800/1200. Every row ends with an "Other" chip that jumps to the amount box, so any amount can be typed.
-- Keys are unchanged so old data keeps working: the Wash row IS the old `exterior_wash`; Tire Polish IS the old `tire_clean`. `full_wash` ("Full Wash & Interior Clean (old)") and `interior_clean` ("Interior Clean Only (old)") are `legacy: true`: hidden on a new entry, still shown on old sales, in reports and exports, and revealed only while an old sale that used them is edited (`syncLegacyRows`, called from `updateTotal`). Past numbers do not change. The monthly Excel export keeps its fixed columns.
+- New Entry services are now two groups. **Wash (one per car)** is a single row whose price chips follow the vehicle type: Car 500/700/800, Van/SUV/Pickup-Truck/Bus 1000, Motorbike 200/500, no type or Other 500/800/1000 (`WASH_PRESETS_BY_TYPE`, `renderWashPresets`, called from `syncVehicleTypeChips`). **Add-ons**: Vacuum 300/500, Wheel Polish 300/600/900 (not changed by Frank), Tire Clean 200/500/700, Interior Polish 500/800/1200. Every row ends with an "Other" chip that jumps to the amount box, so any amount can be typed.
+- Keys are unchanged so old data keeps working: the Wash row IS the old `exterior_wash`; Tire Clean IS the old `tire_clean`. `full_wash` ("Full Wash & Interior Clean (old)") and `interior_clean` ("Interior Clean Only (old)") are `legacy: true`: hidden on a new entry, still shown on old sales, in reports and exports, and revealed only while an old sale that used them is edited (`syncLegacyRows`, called from `updateTotal`). Past numbers do not change. The monthly Excel export keeps its fixed columns.
 - Assumptions Frank did not answer: old sales kept as they are (not merged); Wheel Polish prices kept.
 
 ## Added 16 Dec 2026 (twelfth push, cache v26): Date moved to the top of New Entry

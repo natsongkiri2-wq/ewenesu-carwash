@@ -1604,12 +1604,12 @@ const WASH_PRESETS_BY_TYPE = {
 // are no longer offered. Old sales that used them still show in lists,
 // reports and exports, but they are hidden on a new entry.
 // The keys never change, so old data keeps working: the Wash row is the old
-// "Exterior Wash Only" (exterior_wash) and Tire Polish is the old "Tire Clean".
+// "Exterior Wash Only" (exterior_wash) and Tire Clean keeps its original key.
 const SERVICES = [
   { key: "exterior_wash",    label: "Wash",                              group: "wash",  icon: "💧", color: "#1565C0", presets: WASH_PRESETS_DEFAULT },
   { key: "vaccume",          label: "Vacuum",                            group: "addon", icon: "🌀", color: "#00695C", presets: [300, 500] },
   { key: "wheel_polish",     label: "Wheel Polish",                      group: "addon", icon: "🔩", color: "#283593", presets: [300, 600, 900] },
-  { key: "tire_clean",       label: "Tire Polish",                       group: "addon", icon: "⚙️", color: "#E65100", presets: [200, 500, 700] },
+  { key: "tire_clean",       label: "Tire Clean",                        group: "addon", icon: "⚙️", color: "#E65100", presets: [200, 500, 700] },
   { key: "interior_polish",  label: "Interior Polish",                   group: "addon", icon: "✨", color: "#AD1457", presets: [500, 800, 1200] },
   { key: "full_wash",        label: "Full Wash & Interior Clean (old)",  group: "old",   legacy: true, icon: "🚿", color: "#0B5E45", presets: [] },
   { key: "interior_clean",   label: "Interior Clean Only (old)",         group: "old",   legacy: true, icon: "🪣", color: "#5E35B1", presets: [] },
