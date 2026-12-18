@@ -6,7 +6,7 @@ Last updated: 16 Dec 2026. Read this before changing anything.
 
 - Live at https://natsongkiri2-wq.github.io/ewenesu-carwash/ (GitHub Pages, deploys from `main`).
 - Owner: Frank (GitHub `natsongkiri2-wq`). Used daily on a phone at the wash bay, offline.
-- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v29`.
+- `main` is the source of truth. Service worker cache is `ewenesu-carwash-v30`.
 - Everything below is deployed. Nothing is half-built.
 - **Nothing from 13 Nov or 28 Nov has been confirmed by Frank on the phone yet.** If he reports something odd, start with the most recent changes.
 
@@ -33,6 +33,9 @@ A full audit was done on 28 Nov 2026 (Claude doc: "Ewenesu Car Wash Register —
 | Activity log keeps 8,000 lines (was 3,000) and downloads as CSV. | `ACTIVITY_LOG_MAX`, `downloadActivityLogCSV` |
 | **Update bar.** Green "New version ready — tap to update" after a deploy (not on first install); update check whenever the app comes back on screen. | SW registration block |
 | **Service worker.** App page network-first with a 3 s limit, then the saved copy. CDN files cached one by one so one failure can't block an update. | `sw.js` |
+
+## Added 18 Dec 2026 (fifteenth push, cache v30): Money received / Not paid yet share a full row
+- In tablet layout the stat grid has 3 columns, so the two new boxes only filled 2 of 3. They now sit in a full-width 2-column wrapper, so they split the row evenly in phone and tablet layouts.
 
 ## Added 18 Dec 2026 (fourteenth push, cache v29): Tire Clean retired
 - Frank said Wheel Polish and Tire Clean are the same job, so `tire_clean` is now `legacy` ("Tire Clean (old)"): hidden on a new entry, still shown and editable on old sales. Wheel Polish keeps 300/600/900 (assumed "right price" meant it already has them).

@@ -27,6 +27,11 @@ with sync_playwright() as p:
     boxes=pg.evaluate("[rangeSales,rangeReceived,rangeUnpaid,rangeTotalCash].map(e=>e.textContent)")
     ok('boxes show the numbers',boxes[2]=='VT '+format(expected,','),boxes)
     ok('Total Cash label explains it counts unpaid sales','even if not paid yet' in pg.evaluate("rangeTotalCash.parentElement.textContent"))
+    pg.evaluate("switchView('sync')"); pg.wait_for_timeout(300)   # the range boxes live on the Reports tab
+    for mode in ('phone','tablet'):
+        if mode=='tablet': pg.evaluate("toggleLayoutMode()")
+        r=pg.evaluate("(()=>{const g=e=>document.getElementById(e).parentElement.getBoundingClientRect();const a=g('rangeReceived'),b=g('rangeUnpaid'),t=g('rangeTotalCash');return {l:a.left-t.left,r:t.right-b.right,wa:a.width,wb:b.width}})()")
+        ok(f'{mode}: two boxes share the full row evenly',r['wa']>100 and abs(r['l'])<2 and abs(r['r'])<2 and abs(r['wa']-r['wb'])<2,r)
     ok('no page errors',errs==[],errs)
     b.close()
 print('ALL PASS' if all(res) else 'SOME FAIL')

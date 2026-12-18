@@ -1040,13 +1040,16 @@ input[type="time"].input { font-family: 'DM Sans', sans-serif; }
           <div class="stat-label">Total Cash (counts full sale prices, even if not paid yet)</div>
           <div class="stat-val" id="rangeTotalCash">VT 0</div>
         </div>
-        <div class="stat-box">
-          <div class="stat-label">Money received</div>
-          <div class="stat-val" id="rangeReceived">VT 0</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">Not paid yet</div>
-          <div class="stat-val" id="rangeUnpaid">VT 0</div>
+        <!-- the two boxes share one full row in both phone and tablet layouts -->
+        <div style="grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="stat-box">
+            <div class="stat-label">Money received</div>
+            <div class="stat-val" id="rangeReceived">VT 0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Not paid yet</div>
+            <div class="stat-val" id="rangeUnpaid">VT 0</div>
+          </div>
         </div>
       </div>
       <div style="margin-top:12px;font-size:12px;line-height:1.5;color:var(--text2);">
